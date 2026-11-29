@@ -3,7 +3,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ZuidWest Poll 0.5.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/zw-poll\n"
+"Report-Msgid-Bugs-To: https://github.com/oszuidwest/zw-poll/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
