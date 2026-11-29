@@ -47,11 +47,49 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           FORCE: ${{ inputs.force }}
         run: |
-          LATEST_TAG=$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 || true)
-          LATEST_BARE="${LATEST_TAG#v}"
+          # SemVer precedence: succeeds when $1 is newer than $2. A leading v
+          # and +build metadata are ignored. sort -V puts 1.0.0 before
+          # 1.0.0-rc.1, so it only compares the X.Y.Z core and prereleases
+          # are compared below.
           version_gt() {
-            test "$(printf '%s\n' "$@" | sort -V | head -1)" != "$1"
+            local a="${1#v}" b="${2#v}" x y i
+            a="${a%%+*}" b="${b%%+*}"
+            local ca="${a%%-*}" cb="${b%%-*}"
+            if [ "$ca" != "$cb" ]; then
+              [ "$(printf '%s\n' "$ca" "$cb" | sort -V | tail -n 1)" = "$ca" ]
+              return
+            fi
+            # Same core: a release outranks its own prereleases.
+            [ "$b" = "$cb" ] && return 1
+            [ "$a" = "$ca" ] && return 0
+            local -a pa pb
+            IFS=. read -ra pa <<< "${a#*-}"
+            IFS=. read -ra pb <<< "${b#*-}"
+            for ((i = 0; i < ${#pa[@]} && i < ${#pb[@]}; i++)); do
+              x=${pa[i]} y=${pb[i]}
+              [ "$x" = "$y" ] && continue
+              if [[ $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]]; then
+                # The longer number is larger (SemVer has no leading zeros).
+                # This also avoids integer overflow in [ -gt ].
+                [ "${#x}" -gt "${#y}" ] && return 0
+                [ "${#x}" = "${#y}" ] && [ "$x" \> "$y" ]
+              elif [[ $x =~ ^[0-9]+$ || $y =~ ^[0-9]+$ ]]; then
+                [[ $y =~ ^[0-9]+$ ]] # a numeric identifier ranks lower
+              else
+                [ "$x" \> "$y" ] # ASCII order
+              fi
+              return
+            done
+            # All shared identifiers are equal: more identifiers rank higher.
+            [ "${#pa[@]}" -gt "${#pb[@]}" ]
           }
+          LATEST_TAG=""
+          while read -r tag; do
+            if [ -z "$LATEST_TAG" ] || version_gt "$tag" "$LATEST_TAG"; then
+              LATEST_TAG="$tag"
+            fi
+          done < <(git tag --list \
+            | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || true)
 
           TAG_EXISTS=false
           if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
@@ -74,7 +112,7 @@ jobs:
           elif [ -z "$LATEST_TAG" ]; then
             RELEASE_NEEDED=true
             REASON="first release"
-          elif version_gt "$VERSION" "$LATEST_BARE"; then
+          elif version_gt "$VERSION" "$LATEST_TAG"; then
             RELEASE_NEEDED=true
             REASON="version bumped from $LATEST_TAG to $VERSION"
           else
