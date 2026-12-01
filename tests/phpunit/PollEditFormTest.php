@@ -64,62 +64,48 @@ final class PollEditFormTest extends TestCase
         ], $overrides);
     }
 
-    #[Test]
-    public function save_ignores_requests_without_the_form_nonce(): void
+    /**
+     * Each row fails exactly one save guard; every other guard passes.
+     *
+     * @return array<string, array{mixed, int|false|null, bool, int|false, int|false}>
+     */
+    public static function rejectedSaves(): array
     {
-        $_POST = ['zw_poll_options' => [['id' => '', 'label' => 'Ja']]];
-        Functions\expect('update_post_meta')->never();
-        Functions\expect('wp_verify_nonce')->never();
-
-        (new PollEditForm())->save(self::POLL_ID);
-
-        $this->addToAssertionCount(1);
+        // Columns: submitted nonce (null = field absent), wp_verify_nonce()
+        // result (null = must not be called), edit capability, revision, autosave.
+        return [
+            'request without the form nonce' => [null, null, true, false, false],
+            'non-string nonce' => [['nonce123'], null, true, false, false],
+            'invalid nonce' => ['nonce123', false, true, false, false],
+            'user without edit capability' => ['nonce123', 1, false, false, false],
+            'revision' => ['nonce123', 1, true, 123, false],
+            'autosave' => ['nonce123', 1, true, false, 456],
+        ];
     }
 
     #[Test]
-    public function save_ignores_requests_with_an_invalid_nonce(): void
-    {
-        $this->submitForm();
-        Functions\when('wp_verify_nonce')->justReturn(false);
+    #[DataProvider('rejectedSaves')]
+    public function save_ignores_rejected_requests(
+        mixed $nonce,
+        int|false|null $verified,
+        bool $can_edit,
+        int|false $revision,
+        int|false $autosave
+    ): void {
+        $this->submitForm(['zw_poll_edit_form_nonce' => $nonce]);
+        if ($nonce === null) {
+            unset($_POST['zw_poll_edit_form_nonce']);
+        }
+        if ($verified === null) {
+            Functions\expect('wp_verify_nonce')->never();
+        } else {
+            Functions\when('wp_verify_nonce')->justReturn($verified);
+        }
+        Functions\when('current_user_can')->justReturn($can_edit);
+        Functions\when('wp_is_post_revision')->justReturn($revision);
+        Functions\when('wp_is_post_autosave')->justReturn($autosave);
         Functions\expect('update_post_meta')->never();
-
-        (new PollEditForm())->save(self::POLL_ID);
-
-        $this->addToAssertionCount(1);
-    }
-
-    #[Test]
-    public function save_ignores_a_non_string_nonce(): void
-    {
-        $this->submitForm(['zw_poll_edit_form_nonce' => ['nonce123']]);
-        Functions\expect('wp_verify_nonce')->never();
-        Functions\expect('update_post_meta')->never();
-
-        (new PollEditForm())->save(self::POLL_ID);
-
-        $this->addToAssertionCount(1);
-    }
-
-    #[Test]
-    public function save_ignores_users_without_edit_capability(): void
-    {
-        $this->submitForm();
-        Functions\when('wp_verify_nonce')->justReturn(1);
-        Functions\when('current_user_can')->justReturn(false);
-        Functions\expect('update_post_meta')->never();
-
-        (new PollEditForm())->save(self::POLL_ID);
-
-        $this->addToAssertionCount(1);
-    }
-
-    #[Test]
-    public function save_ignores_revisions_and_autosaves(): void
-    {
-        $this->submitForm();
-        Functions\when('wp_verify_nonce')->justReturn(1);
-        Functions\when('wp_is_post_revision')->justReturn(123);
-        Functions\expect('update_post_meta')->never();
+        Functions\expect('delete_post_meta')->never();
 
         (new PollEditForm())->save(self::POLL_ID);
 
@@ -380,9 +366,9 @@ final class PollEditFormTest extends TestCase
     }
 
     /**
-     * Render the display meta box with a controlled stored hide flag.
+     * Render the display meta box with a controlled stored visibility.
      */
-    private function renderDisplayBox(bool $hidden): string
+    private function renderDisplayBox(string $visibility): string
     {
         $this->stubMetaBoxRendering();
         Functions\when('_n')->alias(static fn (string $single, string $plural, int $count): string => $count === 1 ? $single : $plural);
@@ -390,9 +376,7 @@ final class PollEditFormTest extends TestCase
         Functions\when('checked')->alias(static function (mixed $checked, mixed $current): void {
             echo $checked === $current ? 'checked="checked"' : '';
         });
-        Functions\when('get_post_meta')->justReturn(
-            $hidden ? PollPostType::TOTAL_VISIBILITY_HIDE : PollPostType::TOTAL_VISIBILITY_SHOW
-        );
+        Functions\when('get_post_meta')->justReturn($visibility);
         Functions\when('get_option')->alias(
             static fn (string $option, mixed $default = []): mixed => $default
         );
@@ -403,23 +387,30 @@ final class PollEditFormTest extends TestCase
         return (string) ob_get_clean();
     }
 
-    #[Test]
-    public function display_box_checkbox_is_checked_while_the_total_is_shown(): void
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function storedVisibilities(): array
     {
-        $html = $this->renderDisplayBox(false);
-
-        $this->assertSame(3, substr_count($html, 'name="zw_poll_total_visibility"'));
-        $this->assertStringContainsString('value="show"', $html);
-        $this->assertStringContainsString('checked="checked"', $html);
+        return [
+            'total shown' => [PollPostType::TOTAL_VISIBILITY_SHOW],
+            'total hidden' => [PollPostType::TOTAL_VISIBILITY_HIDE],
+            'site default' => [PollPostType::TOTAL_VISIBILITY_DEFAULT],
+        ];
     }
 
     #[Test]
-    public function display_box_checkbox_is_unchecked_when_the_total_is_hidden(): void
+    #[DataProvider('storedVisibilities')]
+    public function display_box_checks_only_the_stored_visibility_radio(string $visibility): void
     {
-        $html = $this->renderDisplayBox(true);
+        $html = $this->renderDisplayBox($visibility);
 
-        $this->assertStringContainsString('value="hide"', $html);
-        $this->assertStringContainsString('checked="checked"', $html);
+        $this->assertSame(3, substr_count($html, 'name="zw_poll_total_visibility"'));
+        $this->assertSame(1, substr_count($html, 'checked="checked"'));
+        $this->assertMatchesRegularExpression(
+            '/value="' . preg_quote($visibility, '/') . '"\s*checked="checked"/',
+            $html
+        );
     }
 
     #[Test]
@@ -651,12 +642,14 @@ final class PollEditFormTest extends TestCase
     #[Test]
     public function other_admin_screens_show_no_notice(): void
     {
-        $this->assertSame('', $this->renderNotice((object) ['id' => 'post'], null));
+        // An incomplete published poll would warn on its edit screen, so only
+        // the screen check keeps these empty.
+        $this->assertSame('', $this->renderNotice((object) ['id' => 'post'], $this->pollPost('publish')));
         // The poll list table must not warn either; only the editor does.
         $this->assertSame('', $this->renderNotice(
             (object) ['id' => 'edit-' . PollPostType::POST_TYPE],
-            null
+            $this->pollPost('publish')
         ));
-        $this->assertSame('', $this->renderNotice(null, null));
+        $this->assertSame('', $this->renderNotice(null, $this->pollPost('publish')));
     }
 }

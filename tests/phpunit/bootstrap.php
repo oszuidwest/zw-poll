@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 // Constants needed while loading production classes without WordPress.
 defined('MINUTE_IN_SECONDS') || define('MINUTE_IN_SECONDS', 60);
-defined('HOUR_IN_SECONDS') || define('HOUR_IN_SECONDS', 3600);
 defined('DAY_IN_SECONDS') || define('DAY_IN_SECONDS', 86400);
 defined('YEAR_IN_SECONDS') || define('YEAR_IN_SECONDS', 31536000);
 defined('ARRAY_A') || define('ARRAY_A', 'ARRAY_A');
@@ -112,12 +111,6 @@ if (!function_exists('shortcode_parse_atts')) {
         return ltrim($text);
     }
 }
-if (!function_exists('wp_json_encode')) {
-    function wp_json_encode(mixed $data, int $options = 0, int $depth = 512): string|false // phpcs:ignore -- WordPress runtime stub.
-    {
-        return json_encode($data, $options, $depth);
-    }
-}
 
 // Minimal wpdb stub for repository tests without WordPress loaded.
 if (!class_exists('wpdb', false)) {
@@ -202,16 +195,6 @@ if (!class_exists('wpdb', false)) {
 }
 
 // Minimal REST stubs for controller tests without WordPress loaded.
-if (!class_exists('WP_REST_Server', false)) {
-    class WP_REST_Server // phpcs:ignore -- WordPress runtime stub.
-    {
-        public const READABLE = 'GET';
-        public const CREATABLE = 'POST';
-        public const EDITABLE = 'POST, PUT, PATCH';
-        public const DELETABLE = 'DELETE';
-    }
-}
-
 if (!class_exists('WP_REST_Request', false)) {
     class WP_REST_Request // phpcs:ignore -- WordPress runtime stub.
     {

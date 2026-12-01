@@ -8,6 +8,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use DateTimeZone;
 use ZuidWest\Poll\PostType\PollPostType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -182,142 +183,92 @@ final class PollPostTypeTest extends TestCase
         $this->assertFalse($callbacks[PollPostType::META_OPTIONS](true, PollPostType::META_OPTIONS, 456, 7, 'edit_post_meta', []));
     }
 
-    #[Test]
-    public function sanitize_options_returns_empty_array_for_non_array_input(): void
+    /**
+     * @return array<string, array{mixed, array<int, array{id: string, label: string, imageId: int}>}>
+     */
+    public static function optionSanitizations(): array
     {
-        $this->assertSame([], $this->sut->sanitizeOptions('not-an-array'));
-        $this->assertSame([], $this->sut->sanitizeOptions(null));
-    }
-
-    #[Test]
-    public function sanitize_options_keeps_valid_uuid_v4(): void
-    {
-        $input = [
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => 'Yes'],
-        ];
-        $out = $this->sut->sanitizeOptions($input);
-        $this->assertCount(1, $out);
-        $this->assertSame('aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', $out[0]['id']);
-        $this->assertSame('Yes', $out[0]['label']);
-    }
-
-    #[Test]
-    public function sanitize_options_regenerates_invalid_id(): void
-    {
-        $input = [['id' => 'not-a-uuid', 'label' => 'Yes']];
-        $out = $this->sut->sanitizeOptions($input);
-        // UUID generation is mocked to the fixture UUID.
-        $this->assertSame('11111111-2222-4333-8444-555555555555', $out[0]['id']);
-    }
-
-    #[Test]
-    public function sanitize_options_regenerates_uuid_v1(): void
-    {
-        // UUID v1 has the wrong version nibble for v4 validation.
-        $input = [['id' => 'aaaaaaaa-bbbb-1ccc-9ddd-eeeeeeeeeeee', 'label' => 'Yes']];
-        $out = $this->sut->sanitizeOptions($input);
-        $this->assertSame('11111111-2222-4333-8444-555555555555', $out[0]['id']);
-    }
-
-    #[Test]
-    public function sanitize_options_drops_empty_labels(): void
-    {
-        $input = [
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => 'Yes'],
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => ''],
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeef0', 'label' => '   '],
-        ];
-        $out = $this->sut->sanitizeOptions($input);
-
-        $this->assertCount(1, $out);
-        $this->assertSame('Yes', $out[0]['label']);
-    }
-
-    #[Test]
-    public function sanitize_options_trims_labels(): void
-    {
-        $input = [
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => '  Yes  '],
-        ];
-        $out = $this->sut->sanitizeOptions($input);
-
-        $this->assertSame('Yes', $out[0]['label']);
-    }
-
-    #[Test]
-    public function sanitize_options_truncates_long_labels(): void
-    {
-        $input = [['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => str_repeat('x', 400)]];
-        $out = $this->sut->sanitizeOptions($input);
-        $this->assertSame(280, mb_strlen($out[0]['label']));
-    }
-
-    #[Test]
-    public function sanitize_options_caps_at_max_options(): void
-    {
-        $input = [];
+        // UUID generation is mocked to this fixture UUID.
+        $generated = '11111111-2222-4333-8444-555555555555';
+        $uuid = 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee';
+        $fifteen = [];
         for ($i = 0; $i < 15; $i++) {
-            $input[] = [
-                'id' => sprintf('aaaaaaaa-bbbb-4ccc-9ddd-%012d', $i),
-                'label' => 'Option ' . $i,
-            ];
+            $fifteen[] = ['id' => sprintf('aaaaaaaa-bbbb-4ccc-9ddd-%012d', $i), 'label' => 'Option ' . $i];
         }
-        $out = $this->sut->sanitizeOptions($input);
-        $this->assertCount(10, $out);
-    }
 
-    #[Test]
-    public function sanitize_options_keeps_scanning_until_max_valid_options(): void
-    {
-        $input = array_fill(0, 10, ['label' => '']);
-        $input[] = ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => 'Real'];
-
-        $out = $this->sut->sanitizeOptions($input);
-
-        $this->assertCount(1, $out);
-        $this->assertSame('Real', $out[0]['label']);
-    }
-
-    #[Test]
-    public function sanitize_options_regenerates_duplicate_ids(): void
-    {
-        $input = [
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => 'First'],
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => 'Second'],
+        return [
+            'non-array input' => ['not-an-array', []],
+            'null input' => [null, []],
+            'valid UUID v4 is kept' => [
+                [['id' => $uuid, 'label' => 'Yes']],
+                [['id' => $uuid, 'label' => 'Yes', 'imageId' => 0]],
+            ],
+            'invalid id is regenerated' => [
+                [['id' => 'not-a-uuid', 'label' => 'Yes']],
+                [['id' => $generated, 'label' => 'Yes', 'imageId' => 0]],
+            ],
+            // UUID v1 has the wrong version nibble for v4 validation.
+            'UUID v1 is regenerated' => [
+                [['id' => 'aaaaaaaa-bbbb-1ccc-9ddd-eeeeeeeeeeee', 'label' => 'Yes']],
+                [['id' => $generated, 'label' => 'Yes', 'imageId' => 0]],
+            ],
+            'empty and blank labels are dropped' => [
+                [
+                    ['id' => $uuid, 'label' => 'Yes'],
+                    ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => ''],
+                    ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeef0', 'label' => '   '],
+                ],
+                [['id' => $uuid, 'label' => 'Yes', 'imageId' => 0]],
+            ],
+            'labels are trimmed' => [
+                [['id' => $uuid, 'label' => '  Yes  ']],
+                [['id' => $uuid, 'label' => 'Yes', 'imageId' => 0]],
+            ],
+            'long labels are truncated' => [
+                [['id' => $uuid, 'label' => str_repeat('x', 400)]],
+                [['id' => $uuid, 'label' => str_repeat('x', 280), 'imageId' => 0]],
+            ],
+            'output is capped at the maximum option count' => [
+                $fifteen,
+                array_map(
+                    static fn (array $opt): array => $opt + ['imageId' => 0],
+                    array_slice($fifteen, 0, 10)
+                ),
+            ],
+            'scanning continues until enough valid options are found' => [
+                [...array_fill(0, 10, ['label' => '']), ['id' => $uuid, 'label' => 'Real']],
+                [['id' => $uuid, 'label' => 'Real', 'imageId' => 0]],
+            ],
+            'duplicate ids are regenerated' => [
+                [['id' => $uuid, 'label' => 'First'], ['id' => $uuid, 'label' => 'Second']],
+                [
+                    ['id' => $uuid, 'label' => 'First', 'imageId' => 0],
+                    ['id' => $generated, 'label' => 'Second', 'imageId' => 0],
+                ],
+            ],
+            'entries without a label are skipped' => [
+                [['id' => $uuid], ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => 'Real']],
+                [['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => 'Real', 'imageId' => 0]],
+            ],
+            'non-string labels are skipped' => [
+                [
+                    ['id' => $uuid, 'label' => ['nested']],
+                    ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => new \stdClass()],
+                    ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeef0', 'label' => 'Real'],
+                ],
+                [['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeef0', 'label' => 'Real', 'imageId' => 0]],
+            ],
         ];
-
-        $out = $this->sut->sanitizeOptions($input);
-
-        $this->assertSame('aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', $out[0]['id']);
-        $this->assertSame('11111111-2222-4333-8444-555555555555', $out[1]['id']);
     }
 
+    /**
+     * @param array<int, array{id: string, label: string, imageId: int}> $expected
+     */
     #[Test]
-    public function sanitize_options_skips_entries_without_label(): void
+    #[DataProvider('optionSanitizations')]
+    public function sanitize_options_normalizes_rows(mixed $input, array $expected): void
     {
-        $input = [
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee'],
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => 'Real'],
-        ];
-        $out = $this->sut->sanitizeOptions($input);
-        $this->assertCount(1, $out);
-        $this->assertSame('Real', $out[0]['label']);
-    }
-
-    #[Test]
-    public function sanitize_options_skips_non_string_labels(): void
-    {
-        $input = [
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee', 'label' => ['nested']],
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeef', 'label' => new \stdClass()],
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeef0', 'label' => 'Real'],
-        ];
-
-        $out = $this->sut->sanitizeOptions($input);
-
-        $this->assertSame([
-            ['id' => 'aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeef0', 'label' => 'Real', 'imageId' => 0],
-        ], $out);
+        $this->assertSame($expected, $this->sut->sanitizeOptions($input));
     }
 
     #[Test]
@@ -342,11 +293,23 @@ final class PollPostTypeTest extends TestCase
         $this->assertTrue($captured[3]);
     }
 
-    #[Test]
-    public function seed_aggregate_meta_skips_revisions_and_autosaves(): void
+    /**
+     * @return array<string, array{int|false, int|false}>
+     */
+    public static function revisionsAndAutosaves(): array
     {
-        Functions\when('wp_is_post_revision')->justReturn(true);
-        Functions\when('wp_is_post_autosave')->justReturn(false);
+        return [
+            'revision' => [123, false],
+            'autosave' => [false, 456],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('revisionsAndAutosaves')]
+    public function seed_aggregate_meta_skips_revisions_and_autosaves(int|false $revision, int|false $autosave): void
+    {
+        Functions\when('wp_is_post_revision')->justReturn($revision);
+        Functions\when('wp_is_post_autosave')->justReturn($autosave);
         Functions\expect('add_post_meta')->never();
 
         $this->sut->seedAggregateMeta(42);
@@ -381,6 +344,21 @@ final class PollPostTypeTest extends TestCase
     }
 
     #[Test]
+    public function cap_title_length_measures_and_truncates_the_unslashed_title(): void
+    {
+        Functions\when('wp_unslash')->alias(static fn (string $value): string => stripslashes($value));
+        Functions\when('wp_slash')->alias(static fn (string $value): string => addslashes($value));
+        $title = str_repeat('"\\', 150);
+
+        $data = $this->sut->capTitleLength([
+            'post_type' => PollPostType::POST_TYPE,
+            'post_title' => addslashes($title),
+        ]);
+
+        $this->assertSame(addslashes(mb_substr($title, 0, PollPostType::MAX_QUESTION_LEN)), $data['post_title']);
+    }
+
+    #[Test]
     public function cap_title_length_preserves_short_titles_with_markup_and_comparison_signs(): void
     {
         Functions\when('wp_unslash')->alias(static fn (string $value): string => stripslashes($value));
@@ -397,6 +375,7 @@ final class PollPostTypeTest extends TestCase
     public function cap_title_length_keeps_exact_boundary_untouched(): void
     {
         Functions\when('wp_unslash')->alias(static fn (string $value): string => stripslashes($value));
+        Functions\expect('wp_slash')->never();
 
         $data = $this->sut->capTitleLength([
             'post_type' => PollPostType::POST_TYPE,

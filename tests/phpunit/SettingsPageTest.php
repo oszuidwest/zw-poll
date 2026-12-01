@@ -40,7 +40,7 @@ final class SettingsPageTest extends TestCase
     }
 
     #[Test]
-    public function option_page_capability_reuses_poll_management_capability(): void
+    public function option_page_capability_requires_manage_options(): void
     {
         $this->assertSame('manage_options', (new SettingsPage())->optionPageCapability());
     }

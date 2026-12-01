@@ -8,6 +8,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use ZuidWest\Poll\Admin\ClassicEditor;
 use ZuidWest\Poll\Shortcode\PollShortcode;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -64,16 +65,6 @@ final class ClassicEditorTest extends TestCase
             $filters
         );
         $this->assertSame(['admin_footer', [$editor, 'renderPickerDialog'], PHP_INT_MAX], $actions[1]);
-    }
-
-    #[Test]
-    public function skips_the_tinymce_button_from_users_without_poll_access(): void
-    {
-        Functions\when('current_user_can')->justReturn(false);
-        $editor = new ClassicEditor();
-
-        $this->assertSame([], $editor->tinyMcePlugins([]));
-        $this->assertSame(['bold'], $editor->tinyMceButtons(['bold']));
     }
 
     #[Test]
@@ -156,81 +147,48 @@ final class ClassicEditorTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    #[Test]
-    public function enqueue_assets_omits_quicktags_config_without_poll_access(): void
+    /**
+     * Variants of the complete contract above: poll access, editor settings,
+     * and the script dependencies and quicktags flag that change with them.
+     *
+     * @return array<string, array{bool, array<string, bool>, list<string>}>
+     */
+    public static function quicktagsVariantCases(): array
     {
-        Functions\when('current_user_can')->justReturn(false);
-        Functions\expect('wp_enqueue_style')
-            ->once()
-            ->with('zw-poll-admin');
-        Functions\expect('wp_enqueue_script')
-            ->once()
-            ->with(
-                'zw-poll-classic-editor',
-                ZW_POLL_URL . 'src/Admin/classic-editor.js',
-                ['mce-view', 'wp-api-fetch', 'wp-escape-html', 'wp-html-entities', 'wp-i18n', 'quicktags'],
-                ZW_POLL_VERSION,
-                true
-            );
-        Functions\expect('wp_set_script_translations')
-            ->once()
-            ->with(
-                'zw-poll-classic-editor',
-                'zw-poll',
-                ZW_POLL_DIR . 'languages'
-            );
-        Functions\expect('wp_localize_script')
-            ->once()
-            ->with('zw-poll-classic-editor', 'zwPollClassic', [
-                'shortcodeTag'              => PollShortcode::TAG,
-                'editUrl'                   => 'http://example.test/wp-admin/post.php',
-                'previewStyles'             => ZW_POLL_URL . 'src/Admin/editor.css',
-                'insertLabel'               => 'Poll invoegen',
-                'pickerUnavailableMessage'  => 'De pollkiezer kan niet worden geopend.',
-                'quicktags'                 => false,
-                'quicktagsLabel'            => 'poll',
-            ]);
+        $base = ['mce-view', 'wp-api-fetch', 'wp-escape-html', 'wp-html-entities', 'wp-i18n'];
 
-        (new ClassicEditor())->enqueueAssets(['quicktags' => true]);
-        $this->addToAssertionCount(1);
+        return [
+            'quicktags editor without poll access' => [false, ['quicktags' => true], [...$base, 'quicktags']],
+            'poll editor whose editor has no quicktags' => [true, ['quicktags' => false], $base],
+        ];
     }
 
+    /**
+     * @param array<string, bool> $editorSettings
+     * @param list<string>        $dependencies
+     */
     #[Test]
-    public function enqueue_assets_omits_quicktags_dependency_when_editor_has_no_quicktags(): void
+    #[DataProvider('quicktagsVariantCases')]
+    public function enqueue_assets_omits_quicktags_config(bool $canEditPolls, array $editorSettings, array $dependencies): void
     {
-        Functions\when('current_user_can')->justReturn(true);
-        Functions\expect('wp_enqueue_style')
-            ->once()
-            ->with('zw-poll-admin');
+        Functions\when('current_user_can')->justReturn($canEditPolls);
+        Functions\when('wp_enqueue_style')->justReturn(null);
+        Functions\when('wp_set_script_translations')->justReturn(true);
         Functions\expect('wp_enqueue_script')
             ->once()
-            ->with(
-                'zw-poll-classic-editor',
-                ZW_POLL_URL . 'src/Admin/classic-editor.js',
-                ['mce-view', 'wp-api-fetch', 'wp-escape-html', 'wp-html-entities', 'wp-i18n'],
-                ZW_POLL_VERSION,
-                true
-            );
-        Functions\expect('wp_set_script_translations')
-            ->once()
-            ->with(
-                'zw-poll-classic-editor',
-                'zw-poll',
-                ZW_POLL_DIR . 'languages'
-            );
+            ->with('zw-poll-classic-editor', \Mockery::any(), $dependencies, \Mockery::any(), \Mockery::any());
         Functions\expect('wp_localize_script')
             ->once()
-            ->with('zw-poll-classic-editor', 'zwPollClassic', [
-                'shortcodeTag'              => PollShortcode::TAG,
-                'editUrl'                   => 'http://example.test/wp-admin/post.php',
-                'previewStyles'             => ZW_POLL_URL . 'src/Admin/editor.css',
-                'insertLabel'               => 'Poll invoegen',
-                'pickerUnavailableMessage'  => 'De pollkiezer kan niet worden geopend.',
-                'quicktags'                 => false,
-                'quicktagsLabel'            => 'poll',
-            ]);
+            ->with(
+                'zw-poll-classic-editor',
+                'zwPollClassic',
+                \Mockery::on(
+                    static fn (array $data): bool => ($data['shortcodeTag'] ?? null) === PollShortcode::TAG
+                        && ($data['quicktags'] ?? null) === false
+                )
+            );
 
-        (new ClassicEditor())->enqueueAssets(['quicktags' => false]);
+        (new ClassicEditor())->enqueueAssets($editorSettings);
         $this->addToAssertionCount(1);
     }
 

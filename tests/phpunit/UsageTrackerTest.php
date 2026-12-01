@@ -6,6 +6,7 @@ namespace ZuidWest\Poll\Tests;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use WP_Post;
@@ -38,25 +39,30 @@ final class UsageTrackerTest extends TestCase
         $this->assertFalse(has_action('delete_post', [$tracker, 'untrackOnDelete']));
     }
 
-    #[Test]
-    public function returns_empty_array_for_content_without_shortcodes(): void
+    /**
+     * @return array<string, array{string, array<int, int>}>
+     */
+    public static function shortcodeContent(): array
     {
-        $this->assertSame([], UsageTracker::extractPollIds('plain text'));
+        return [
+            'content without shortcodes' => ['plain text', []],
+            'single poll id' => ['Intro. [zw_poll id="12"] Outro.', [12]],
+            'multiple poll ids are deduplicated' => ['[zw_poll id="5"] tekst [zw_poll id="9"] [zw_poll id="5"]', [5, 9]],
+            'escaped shortcode' => ['Documentatie: [[zw_poll id="5"]]', []],
+            'shortcodes without a valid id' => ['[zw_poll] [zw_poll id="0"] [zw_poll id="abc"]', []],
+            'single-quoted and unquoted ids' => ["[zw_poll id='4'] [zw_poll id=6]", [4, 6]],
+            'other shortcode tags' => ['[gallery id="3"] [zw_poll_extra id="8"] [other_poll id="9"]', []],
+        ];
     }
 
+    /**
+     * @param array<int, int> $expected Poll IDs.
+     */
     #[Test]
-    public function extracts_single_poll_id(): void
+    #[DataProvider('shortcodeContent')]
+    public function extracts_poll_ids_from_shortcodes(string $content, array $expected): void
     {
-        $this->assertSame([12], UsageTracker::extractPollIds('Intro. [zw_poll id="12"] Outro.'));
-    }
-
-    #[Test]
-    public function extracts_multiple_poll_ids_and_dedupes(): void
-    {
-        $this->assertSame(
-            [5, 9],
-            UsageTracker::extractPollIds('[zw_poll id="5"] tekst [zw_poll id="9"] [zw_poll id="5"]')
-        );
+        $this->assertSame($expected, UsageTracker::extractPollIds($content));
     }
 
     #[Test]
@@ -102,36 +108,6 @@ final class UsageTrackerTest extends TestCase
         $this->assertContains([7, UsageTracker::USAGE_META, [200]], $writes);
         $this->assertContains([8, UsageTracker::USAGE_META, [100]], $writes);
         $this->assertContains([100, UsageTracker::REFERENCED_META, [8]], $writes);
-    }
-
-    #[Test]
-    public function ignores_escaped_shortcodes(): void
-    {
-        $this->assertSame([], UsageTracker::extractPollIds('Documentatie: [[zw_poll id="5"]]'));
-    }
-
-    #[Test]
-    public function ignores_shortcodes_without_a_valid_id(): void
-    {
-        $this->assertSame(
-            [],
-            UsageTracker::extractPollIds('[zw_poll] [zw_poll id="0"] [zw_poll id="abc"]')
-        );
-    }
-
-    #[Test]
-    public function accepts_single_quoted_and_unquoted_shortcode_ids(): void
-    {
-        $this->assertSame([4, 6], UsageTracker::extractPollIds("[zw_poll id='4'] [zw_poll id=6]"));
-    }
-
-    #[Test]
-    public function ignores_other_shortcode_tags(): void
-    {
-        $this->assertSame(
-            [],
-            UsageTracker::extractPollIds('[gallery id="3"] [zw_poll_extra id="8"] [other_poll id="9"]')
-        );
     }
 
     // Save/delete hooks keep the bidirectional usage index fresh.
