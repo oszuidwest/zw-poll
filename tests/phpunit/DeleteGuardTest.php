@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use ZuidWest\Poll\Admin\DeleteGuard;
 use ZuidWest\Poll\PostType\PollPostType;
 use ZuidWest\Poll\Vote\VoteRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use WP_Post;
@@ -181,21 +182,26 @@ final class DeleteGuardTest extends TestCase
         );
     }
 
-    #[Test]
-    public function notice_explains_usage_block(): void
+    /**
+     * Blocked-delete reason and the notice text that explains it.
+     *
+     * @return array<string, array{string, string}>
+     */
+    public static function blockedNoticeCases(): array
     {
-        $this->stubNoticeEnvironment(['post_id' => self::POLL_ID, 'reason' => 'in_use']);
-
-        $this->expectOutputRegex('/wordt nog gebruikt/');
-        $this->guard()->showBlockedNotice();
+        return [
+            'usage block' => ['in_use', '/wordt nog gebruikt/'],
+            'votes block' => ['votes', '/bevat stemmen/'],
+        ];
     }
 
     #[Test]
-    public function notice_explains_votes_block(): void
+    #[DataProvider('blockedNoticeCases')]
+    public function notice_explains_the_block_reason(string $reason, string $expectedOutput): void
     {
-        $this->stubNoticeEnvironment(['post_id' => self::POLL_ID, 'reason' => 'votes']);
+        $this->stubNoticeEnvironment(['post_id' => self::POLL_ID, 'reason' => $reason]);
 
-        $this->expectOutputRegex('/bevat stemmen/');
+        $this->expectOutputRegex($expectedOutput);
         $this->guard()->showBlockedNotice();
     }
 

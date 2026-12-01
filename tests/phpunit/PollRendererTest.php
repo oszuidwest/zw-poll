@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use ZuidWest\Poll\Frontend\PollRenderer;
 use ZuidWest\Poll\PostType\PollPostType;
 use ZuidWest\Poll\Support\Settings;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use WP_Post;
@@ -290,46 +291,29 @@ final class PollRendererTest extends TestCase
     }
 
     /**
-     * Render an incomplete poll while controlling editor permissions.
+     * Render a poll that readers must not see while controlling editor permissions.
      *
-     * @param string $question Poll question.
-     * @param mixed  $options  Stored poll options.
+     * @param string $state    'incomplete' (published, question/options as given), 'missing' or 'unpublished'.
+     * @param string $question Poll question for incomplete polls.
+     * @param mixed  $options  Stored poll options for incomplete polls.
      */
-    private function renderIncompletePoll(string $question, mixed $options, bool $can_edit): string
+    private function renderUnrenderablePoll(string $state, bool $can_edit, string $question = '', mixed $options = []): string
     {
         Functions\when('current_user_can')->alias(static fn (string $cap): bool => $cap === 'edit_posts' && $can_edit);
+        if ($state === 'incomplete') {
+            return $this->renderPoll('open', $question, $options);
+        }
 
-        return $this->renderPoll('open', $question, $options);
-    }
-
-    /**
-     * Render an unavailable poll while controlling editor permissions.
-     */
-    private function renderUnavailablePoll(bool $can_edit, ?WP_Post $poll): string
-    {
-        Functions\when('current_user_can')->alias(static fn (string $cap): bool => $cap === 'edit_posts' && $can_edit);
+        $poll = match ($state) {
+            'missing' => null,
+            'unpublished' => $this->poll(),
+        };
+        if ($poll !== null) {
+            $poll->post_status = 'draft';
+        }
         Functions\when('get_post')->justReturn($poll);
 
         return PollRenderer::render(self::POLL_ID);
-    }
-
-    /**
-     * Render a missing poll while controlling editor permissions.
-     */
-    private function renderMissingPoll(bool $can_edit): string
-    {
-        return $this->renderUnavailablePoll($can_edit, null);
-    }
-
-    /**
-     * Render an unpublished poll while controlling editor permissions.
-     */
-    private function renderUnpublishedPoll(bool $can_edit): string
-    {
-        $poll = $this->poll();
-        $poll->post_status = 'draft';
-
-        return $this->renderUnavailablePoll($can_edit, $poll);
     }
 
     #[Test]
@@ -346,26 +330,17 @@ final class PollRendererTest extends TestCase
         // Directive processing hides the form via state.showResults; the
         // derived-state tests cover the closure's closed-poll value.
         $this->assertStringContainsString('data-wp-bind--hidden="state.showResults"', $html);
-        $this->assertStringNotContainsString('zw-poll__peek', $html);
-        $this->assertStringNotContainsString('Eerst de tussenstand bekijken', $html);
-        $this->assertStringNotContainsString('Terug naar stemmen', $html);
         $this->assertStringNotContainsString('zw-poll__voted', $html);
         $this->assertStringNotContainsString('Gestemd', $html);
         $this->assertStringNotContainsString('zw-poll__status-badge', $html);
     }
 
     #[Test]
-    public function open_poll_renders_vote_form_without_results_toggle(): void
+    public function open_poll_renders_the_vote_form_and_hidden_results(): void
     {
         $html = $this->renderPoll('open');
 
         $this->assertStringNotContainsString('zw-poll--closed', $html);
-        $this->assertStringNotContainsString('zw-poll__peek', $html);
-        $this->assertStringNotContainsString('zw-poll__peek-row', $html);
-        $this->assertStringNotContainsString('Eerst de tussenstand bekijken', $html);
-        $this->assertStringNotContainsString('Terug naar stemmen', $html);
-        $this->assertStringNotContainsString('togglePeek', $html);
-        $this->assertStringNotContainsString('canTogglePeek', $html);
         $this->assertStringNotContainsString('zw-poll__voted', $html);
         $this->assertSame('', $this->rootContext($html)['votedOptionId'] ?? null);
         $this->assertStringContainsString('data-wp-class--is-selected="state.isVotedOption"', $html);
@@ -391,7 +366,6 @@ final class PollRendererTest extends TestCase
 
         $context = $this->rootContext($html);
 
-        $this->assertStringNotContainsString('zw-poll__peek-total', $html);
         $this->assertStringContainsString('class="zw-poll__total"', $html);
         $this->assertSame(
             'Totaal aantal stemmen: 2.711',
@@ -481,54 +455,6 @@ final class PollRendererTest extends TestCase
     }
 
     #[Test]
-    public function published_poll_without_question_renders_nothing_publicly(): void
-    {
-        $html = $this->renderIncompletePoll('', [
-            ['id' => 'opt-a', 'label' => 'Optie A'],
-            ['id' => 'opt-b', 'label' => 'Optie B'],
-        ], false);
-
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
-    public function published_poll_without_options_renders_nothing_publicly(): void
-    {
-        $html = $this->renderIncompletePoll('Wat kies jij?', [], false);
-
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
-    public function published_poll_with_one_option_renders_nothing_publicly(): void
-    {
-        $html = $this->renderIncompletePoll('Wat kies jij?', [
-            ['id' => 'opt-a', 'label' => 'Optie A'],
-        ], false);
-
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
-    public function published_poll_with_non_array_options_renders_nothing_publicly(): void
-    {
-        $html = $this->renderIncompletePoll('Wat kies jij?', 'not-an-array', false);
-
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
-    public function published_poll_with_blank_option_row_renders_nothing_publicly(): void
-    {
-        $html = $this->renderIncompletePoll('Wat kies jij?', [
-            ['id' => 'opt-a', 'label' => 'Optie A'],
-            ['id' => 'opt-b', 'label' => '   '],
-        ], false);
-
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
     public function poll_with_two_valid_options_and_junk_rows_still_renders(): void
     {
         $html = $this->renderPoll('open', 'Wat kies jij?', [
@@ -568,59 +494,57 @@ final class PollRendererTest extends TestCase
         $this->assertStringNotContainsString('&amp;gt;', $html);
     }
 
-    #[Test]
-    public function markup_only_question_renders_nothing_publicly(): void
+    /**
+     * @return array<string, array{string, string, mixed}>
+     */
+    public static function pollsReadersMustNotSee(): array
     {
-        $html = $this->renderIncompletePoll('<em></em>', [
+        $two_options = [
             ['id' => 'opt-a', 'label' => 'Optie A'],
             ['id' => 'opt-b', 'label' => 'Optie B'],
-        ], false);
+        ];
 
-        $this->assertSame('', $html);
+        return [
+            'published poll without question' => ['incomplete', '', $two_options],
+            'published poll with markup-only question' => ['incomplete', '<em></em>', $two_options],
+            'published poll without options' => ['incomplete', 'Wat kies jij?', []],
+            'published poll with one option' => ['incomplete', 'Wat kies jij?', [['id' => 'opt-a', 'label' => 'Optie A']]],
+            'published poll with non-array options' => ['incomplete', 'Wat kies jij?', 'not-an-array'],
+            'published poll with blank option row' => ['incomplete', 'Wat kies jij?', [
+                ['id' => 'opt-a', 'label' => 'Optie A'],
+                ['id' => 'opt-b', 'label' => '   '],
+            ]],
+            'missing poll' => ['missing', '', []],
+            'unpublished poll' => ['unpublished', '', []],
+        ];
     }
 
     #[Test]
-    public function editors_see_a_placeholder_for_incomplete_polls(): void
+    #[DataProvider('pollsReadersMustNotSee')]
+    public function unrenderable_poll_renders_nothing_publicly(string $state, string $question, mixed $options): void
     {
-        $html = $this->renderIncompletePoll('Wat kies jij?', [
-            ['id' => 'opt-a', 'label' => 'Optie A'],
-        ], true);
+        $this->assertSame('', $this->renderUnrenderablePoll($state, false, $question, $options));
+    }
 
-        $this->assertStringContainsString('zw-poll--incomplete', $html);
-        $this->assertStringContainsString('Poll onvolledig', $html);
+    /**
+     * @return array<string, array{string, mixed, string, string}>
+     */
+    public static function editorPlaceholders(): array
+    {
+        return [
+            'incomplete poll' => ['incomplete', [['id' => 'opt-a', 'label' => 'Optie A']], 'zw-poll--incomplete', 'Poll onvolledig'],
+            'missing poll' => ['missing', [], 'zw-poll--missing', 'Poll niet beschikbaar'],
+            'unpublished poll' => ['unpublished', [], 'zw-poll--missing', 'Poll niet beschikbaar'],
+        ];
     }
 
     #[Test]
-    public function missing_poll_renders_nothing_publicly(): void
+    #[DataProvider('editorPlaceholders')]
+    public function editors_see_a_placeholder_for_unrenderable_polls(string $state, mixed $options, string $class, string $text): void
     {
-        $html = $this->renderMissingPoll(false);
+        $html = $this->renderUnrenderablePoll($state, true, 'Wat kies jij?', $options);
 
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
-    public function unpublished_poll_renders_nothing_publicly(): void
-    {
-        $html = $this->renderUnpublishedPoll(false);
-
-        $this->assertSame('', $html);
-    }
-
-    #[Test]
-    public function editors_see_a_placeholder_for_missing_polls(): void
-    {
-        $html = $this->renderMissingPoll(true);
-
-        $this->assertStringContainsString('zw-poll--missing', $html);
-        $this->assertStringContainsString('Poll niet beschikbaar', $html);
-    }
-
-    #[Test]
-    public function editors_see_a_placeholder_for_unpublished_polls(): void
-    {
-        $html = $this->renderUnpublishedPoll(true);
-
-        $this->assertStringContainsString('zw-poll--missing', $html);
-        $this->assertStringContainsString('Poll niet beschikbaar', $html);
+        $this->assertStringContainsString($class, $html);
+        $this->assertStringContainsString($text, $html);
     }
 }

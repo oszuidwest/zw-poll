@@ -200,31 +200,6 @@ final class AggregateCacheTest extends TestCase
     // Public aggregate shape shared by SSR and REST.
 
     #[Test]
-    public function project_excludes_removed_options_from_counts_and_total(): void
-    {
-        $result = AggregateCache::projectAggregate(
-            ['counts' => ['optA' => 3, 'removed' => 5], 'total' => 8],
-            [['id' => 'optA', 'label' => 'A']]
-        );
-
-        $this->assertSame(['optA' => 3], $result['counts']);
-        // Deleted-option votes must not inflate the public total.
-        $this->assertSame(3, $result['total']);
-    }
-
-    #[Test]
-    public function project_zero_seeds_visible_options_without_counts(): void
-    {
-        $result = AggregateCache::projectAggregate(
-            ['counts' => ['optA' => 2], 'total' => 2],
-            [['id' => 'optA', 'label' => 'A'], ['id' => 'optB', 'label' => 'B']]
-        );
-
-        $this->assertSame(['optA' => 2, 'optB' => 0], $result['counts']);
-        $this->assertSame(2, $result['total']);
-    }
-
-    #[Test]
     public function project_skips_malformed_option_rows(): void
     {
         $result = AggregateCache::projectAggregate(
@@ -258,6 +233,7 @@ final class AggregateCacheTest extends TestCase
         );
 
         $this->assertSame(['optA' => 3, 'optB' => 0], $result['counts']);
+        // Deleted-option votes must not inflate the public total.
         $this->assertSame(3, $result['total']);
         $this->assertSame('2026-01-01 00:00:00', $result['updated_at']);
     }

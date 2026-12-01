@@ -10,6 +10,7 @@ use Brain\Monkey\Functions;
 use ZuidWest\Poll\Admin\UsageTracker;
 use ZuidWest\Poll\Cron\PollCloseSweep;
 use ZuidWest\Poll\PostType\PollPostType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -143,38 +144,31 @@ final class PollCloseSweepTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    #[Test]
-    public function opening_clears_an_expired_deadline(): void
+    /**
+     * @return array<string, array{int|string, bool}>
+     */
+    public static function deadlinesOnReopen(): array
     {
-        Functions\when('get_post_type')->justReturn(PollPostType::POST_TYPE);
-        Functions\when('get_post_meta')->justReturn(self::NOW);
-        Functions\expect('delete_post_meta')
-            ->once()
-            ->with(42, PollPostType::META_CLOSES_AT);
-
-        $this->sut->onStatusMeta(7, 42, PollPostType::META_STATUS, 'open');
-
-        $this->addToAssertionCount(1);
+        return [
+            'expired deadline is cleared' => [self::NOW, true],
+            'future deadline is kept' => [self::NOW + 60, false],
+            'no deadline writes nothing' => ['', false],
+        ];
     }
 
     #[Test]
-    public function opening_keeps_a_future_deadline(): void
+    #[DataProvider('deadlinesOnReopen')]
+    public function opening_handles_the_stored_deadline(int|string $stored, bool $deleted): void
     {
         Functions\when('get_post_type')->justReturn(PollPostType::POST_TYPE);
-        Functions\when('get_post_meta')->justReturn(self::NOW + 60);
-        Functions\expect('delete_post_meta')->never();
-
-        $this->sut->onStatusMeta(7, 42, PollPostType::META_STATUS, 'open');
-
-        $this->addToAssertionCount(1);
-    }
-
-    #[Test]
-    public function opening_without_a_deadline_writes_nothing(): void
-    {
-        Functions\when('get_post_type')->justReturn(PollPostType::POST_TYPE);
-        Functions\when('get_post_meta')->justReturn('');
-        Functions\expect('delete_post_meta')->never();
+        Functions\when('get_post_meta')->justReturn($stored);
+        if ($deleted) {
+            Functions\expect('delete_post_meta')
+                ->once()
+                ->with(42, PollPostType::META_CLOSES_AT);
+        } else {
+            Functions\expect('delete_post_meta')->never();
+        }
 
         $this->sut->onStatusMeta(7, 42, PollPostType::META_STATUS, 'open');
 
@@ -184,12 +178,16 @@ final class PollCloseSweepTest extends TestCase
     #[Test]
     public function status_listener_ignores_other_post_types_and_meta_keys(): void
     {
-        Functions\when('get_post_type')->justReturn('post');
+        Functions\when('get_post_type')->alias(
+            static fn (int $post_id): string => $post_id === 43 ? PollPostType::POST_TYPE : 'post'
+        );
+        Functions\when('get_post_meta')->justReturn('');
         Functions\expect('delete_post_meta')->never();
         Actions\expectDone('zw_poll_closed')->never();
 
         $this->sut->onStatusMeta(7, 42, PollPostType::META_STATUS, 'closed');
-        $this->sut->onStatusMeta(8, 42, '_other_meta', 'closed');
+        // A poll's unrelated meta key must not count as a status change.
+        $this->sut->onStatusMeta(8, 43, '_other_meta', 'closed');
 
         $this->addToAssertionCount(1);
     }

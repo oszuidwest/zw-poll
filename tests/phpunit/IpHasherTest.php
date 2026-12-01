@@ -30,25 +30,10 @@ final class IpHasherTest extends TestCase
     }
 
     #[Test]
-    public function returns_64_character_hex_hash(): void
-    {
-        $hash = (new IpHasher())->hash(self::IP);
-        $this->assertSame(64, strlen($hash));
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $hash);
-    }
-
-    #[Test]
     public function is_keyed_hmac_of_the_ip_with_the_configured_salt(): void
     {
         $hash = (new IpHasher())->hash(self::IP);
         $this->assertSame(hash_hmac('sha256', self::IP, self::SALT), $hash);
-    }
-
-    #[Test]
-    public function same_ip_produces_same_hash(): void
-    {
-        $hasher = new IpHasher();
-        $this->assertSame($hasher->hash(self::IP), $hasher->hash(self::IP));
     }
 
     #[Test]

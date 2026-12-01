@@ -6,6 +6,7 @@ namespace ZuidWest\Poll\Tests;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ZuidWest\Poll\Frontend\Assets;
@@ -64,31 +65,29 @@ final class PollShortcodeTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    /**
+     * @return array<string, array{array<string, string>|string}>
+     */
+    public static function attributesWithoutAPollId(): array
+    {
+        return [
+            'no id' => [[]],
+            'non-numeric id' => [['id' => 'abc']],
+            'empty string WordPress passes for no attributes' => [''],
+        ];
+    }
+
+    /**
+     * @param array<string, string>|string $atts Shortcode attributes.
+     */
     #[Test]
-    public function renders_nothing_without_an_id(): void
+    #[DataProvider('attributesWithoutAPollId')]
+    public function renders_nothing_without_a_valid_id(array|string $atts): void
     {
         $calls = new \ArrayObject();
         Functions\expect('wp_interactivity_process_directives')->never();
 
-        $this->assertSame('', $this->shortcode($calls)->render([]));
-        $this->assertCount(0, $calls);
-    }
-
-    #[Test]
-    public function renders_nothing_for_a_non_numeric_id(): void
-    {
-        $calls = new \ArrayObject();
-
-        $this->assertSame('', $this->shortcode($calls)->render(['id' => 'abc']));
-        $this->assertCount(0, $calls);
-    }
-
-    #[Test]
-    public function renders_nothing_when_wordpress_passes_an_empty_string_for_atts(): void
-    {
-        $calls = new \ArrayObject();
-
-        $this->assertSame('', $this->shortcode($calls)->render(''));
+        $this->assertSame('', $this->shortcode($calls)->render($atts));
         $this->assertCount(0, $calls);
     }
 

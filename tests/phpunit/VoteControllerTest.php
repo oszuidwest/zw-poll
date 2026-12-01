@@ -14,6 +14,7 @@ use ZuidWest\Poll\Vote\AggregateCache;
 use ZuidWest\Poll\Vote\IpHasher;
 use ZuidWest\Poll\Vote\RateLimiter;
 use ZuidWest\Poll\Vote\VoteRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use WP_Error;
@@ -140,48 +141,73 @@ final class VoteControllerTest extends TestCase
         );
     }
 
-    #[Test]
-    public function proxy_header_setting_uses_valid_cloudflare_ip_when_no_filter_exists(): void
+    /**
+     * Proxy header setting, server variable, header value, expected client IP.
+     *
+     * @return array<string, array{string, string, string, string}>
+     */
+    public static function proxyHeaderCases(): array
     {
-        $this->stubOptions(['proxy_header' => Settings::PROXY_HEADER_CF_CONNECTING_IP]);
-        $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.9';
+        return [
+            'valid Cloudflare IP when no filter exists' => [
+                Settings::PROXY_HEADER_CF_CONNECTING_IP,
+                'HTTP_CF_CONNECTING_IP',
+                '203.0.113.9',
+                '203.0.113.9',
+            ],
+            'X-Forwarded-For uses the rightmost address' => [
+                Settings::PROXY_HEADER_X_FORWARDED_FOR,
+                'HTTP_X_FORWARDED_FOR',
+                '203.0.113.11, 198.51.100.200',
+                '198.51.100.200',
+            ],
+            'invalid proxy header value falls back to REMOTE_ADDR' => [
+                Settings::PROXY_HEADER_X_REAL_IP,
+                'HTTP_X_REAL_IP',
+                'not-an-ip',
+                '198.51.100.10',
+            ],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('proxyHeaderCases')]
+    public function proxy_header_setting_selects_the_hashed_client_ip(
+        string $setting,
+        string $serverKey,
+        string $headerValue,
+        string $expectedIp
+    ): void {
+        $this->stubOptions(['proxy_header' => $setting]);
+        $_SERVER[$serverKey] = $headerValue;
         $db = $this->capturingDb();
 
         $result = $this->controllerWith($db)->vote($this->request());
 
         $this->assertInstanceOf(WP_REST_Response::class, $result);
-        $this->assertSame($this->expectedIpHash('203.0.113.9'), $db->insertedIpHash);
+        $this->assertSame($this->expectedIpHash($expectedIp), $db->insertedIpHash);
+    }
+
+    /**
+     * Filtered client IP, expected client IP, expected _doing_it_wrong calls.
+     *
+     * @return array<string, array{string, string, int}>
+     */
+    public static function clientIpFilterCases(): array
+    {
+        return [
+            'valid filter value wins over proxy setting even at priority zero' => ['192.0.2.77', '192.0.2.77', 0],
+            'invalid filter value falls back to REMOTE_ADDR' => ['not-an-ip', '198.51.100.10', 1],
+        ];
     }
 
     #[Test]
-    public function x_forwarded_for_uses_the_rightmost_address(): void
-    {
-        $this->stubOptions(['proxy_header' => Settings::PROXY_HEADER_X_FORWARDED_FOR]);
-        $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.11, 198.51.100.200';
-        $db = $this->capturingDb();
-
-        $result = $this->controllerWith($db)->vote($this->request());
-
-        $this->assertInstanceOf(WP_REST_Response::class, $result);
-        $this->assertSame($this->expectedIpHash('198.51.100.200'), $db->insertedIpHash);
-    }
-
-    #[Test]
-    public function invalid_proxy_header_value_falls_back_to_remote_addr(): void
-    {
-        $this->stubOptions(['proxy_header' => Settings::PROXY_HEADER_X_REAL_IP]);
-        $_SERVER['HTTP_X_REAL_IP'] = 'not-an-ip';
-        $db = $this->capturingDb();
-
-        $result = $this->controllerWith($db)->vote($this->request());
-
-        $this->assertInstanceOf(WP_REST_Response::class, $result);
-        $this->assertSame($this->expectedIpHash('198.51.100.10'), $db->insertedIpHash);
-    }
-
-    #[Test]
-    public function client_ip_filter_wins_over_proxy_setting_even_at_priority_zero(): void
-    {
+    #[DataProvider('clientIpFilterCases')]
+    public function client_ip_filter_overrides_the_proxy_setting(
+        string $filteredIp,
+        string $expectedIp,
+        int $doingItWrongCalls
+    ): void {
         $this->stubOptions(['proxy_header' => Settings::PROXY_HEADER_CF_CONNECTING_IP]);
         $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.9';
         Functions\when('has_filter')->alias(
@@ -189,37 +215,16 @@ final class VoteControllerTest extends TestCase
         );
         Functions\when('apply_filters')->alias(
             static fn (string $hook, mixed $value, mixed ...$args): mixed => $hook === 'zw_poll_client_ip'
-                ? '192.0.2.77'
+                ? $filteredIp
                 : $value
         );
+        Functions\expect('_doing_it_wrong')->times($doingItWrongCalls);
         $db = $this->capturingDb();
 
         $result = $this->controllerWith($db)->vote($this->request());
 
         $this->assertInstanceOf(WP_REST_Response::class, $result);
-        $this->assertSame($this->expectedIpHash('192.0.2.77'), $db->insertedIpHash);
-    }
-
-    #[Test]
-    public function invalid_client_ip_filter_value_falls_back_to_remote_addr(): void
-    {
-        $this->stubOptions(['proxy_header' => Settings::PROXY_HEADER_CF_CONNECTING_IP]);
-        $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.9';
-        Functions\when('has_filter')->alias(
-            static fn (string $hook): int|false => $hook === 'zw_poll_client_ip' ? 0 : false
-        );
-        Functions\when('apply_filters')->alias(
-            static fn (string $hook, mixed $value, mixed ...$args): mixed => $hook === 'zw_poll_client_ip'
-                ? 'not-an-ip'
-                : $value
-        );
-        Functions\expect('_doing_it_wrong')->once();
-        $db = $this->capturingDb();
-
-        $result = $this->controllerWith($db)->vote($this->request());
-
-        $this->assertInstanceOf(WP_REST_Response::class, $result);
-        $this->assertSame($this->expectedIpHash('198.51.100.10'), $db->insertedIpHash);
+        $this->assertSame($this->expectedIpHash($expectedIp), $db->insertedIpHash);
     }
 
     private function validPoll(): WP_Post
@@ -364,39 +369,54 @@ final class VoteControllerTest extends TestCase
 
     /** Cache-safe same-origin auth without nonce (#11). */
 
-    #[Test]
-    public function vote_succeeds_same_origin_without_nonce(): void
+    /**
+     * Origin header, Referer header; home_url() is https://example.test/.
+     *
+     * @return array<string, array{?string, ?string}>
+     */
+    public static function sameOriginCases(): array
     {
-        $result = $this->controller()->vote($this->request(origin: self::ORIGIN));
+        return [
+            'origin header' => [self::ORIGIN, null],
+            'referer fallback' => [null, self::ORIGIN . '/artikel/123'],
+            // Explicit default port equals the implicit one from home_url().
+            'explicit default https port' => [self::ORIGIN . ':443', null],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('sameOriginCases')]
+    public function vote_succeeds_same_origin_without_nonce(?string $origin, ?string $referer): void
+    {
+        $result = $this->controller()->vote($this->request(origin: $origin, referer: $referer));
 
         $this->assertInstanceOf(WP_REST_Response::class, $result);
         $this->assertSame(200, $result->get_status());
         $this->assertTrue($result->get_data()['ok']);
     }
 
-    #[Test]
-    public function vote_accepts_same_origin_via_referer_fallback(): void
+    /**
+     * Origin header, Referer header; home_url() is https://example.test/.
+     *
+     * @return array<string, array{?string, ?string}>
+     */
+    public static function crossOriginCases(): array
     {
-        $result = $this->controller()->vote(
-            $this->request(origin: null, referer: self::ORIGIN . '/artikel/123')
-        );
-
-        $this->assertInstanceOf(WP_REST_Response::class, $result);
-        $this->assertSame(200, $result->get_status());
+        return [
+            'different host' => ['https://evil.test', null],
+            'different scheme' => ['http://example.test', null],
+            // Same port, so only the scheme comparison can reject it.
+            'different scheme on the https port' => ['http://example.test:443', null],
+            'different port' => [self::ORIGIN . ':8443', null],
+            'missing origin and referer' => [null, null],
+        ];
     }
 
     #[Test]
-    public function vote_rejects_cross_origin(): void
+    #[DataProvider('crossOriginCases')]
+    public function vote_rejects_cross_origin(?string $origin, ?string $referer): void
     {
-        $result = $this->controller()->vote($this->request(origin: 'https://evil.test'));
-
-        $this->assertError($result, 'invalid_origin', 403);
-    }
-
-    #[Test]
-    public function vote_rejects_missing_origin_and_referer(): void
-    {
-        $result = $this->controller()->vote($this->request(origin: null, referer: null));
+        $result = $this->controller()->vote($this->request(origin: $origin, referer: $referer));
 
         $this->assertError($result, 'invalid_origin', 403);
     }
@@ -413,36 +433,31 @@ final class VoteControllerTest extends TestCase
         $this->assertError($result, 'rate_limited', 429);
     }
 
-    #[Test]
-    public function vote_rejected_when_poll_missing(): void
+    /**
+     * Post type and status of the stored post, or null for a missing post.
+     *
+     * @return array<string, array{?string, string}>
+     */
+    public static function pollNotFoundCases(): array
     {
-        Functions\when('get_post')->justReturn(null);
-
-        $result = $this->controller()->vote($this->request());
-
-        $this->assertError($result, 'poll_not_found', 404);
+        return [
+            'missing post' => [null, 'publish'],
+            'wrong post type' => ['page', 'publish'],
+            'unpublished poll' => [PollPostType::POST_TYPE, 'draft'],
+        ];
     }
 
     #[Test]
-    public function vote_rejected_for_wrong_post_type(): void
+    #[DataProvider('pollNotFoundCases')]
+    public function vote_rejected_when_poll_not_found(?string $postType, string $postStatus): void
     {
-        $page = new WP_Post();
-        $page->ID = self::POLL_ID;
-        $page->post_type = 'page';
-        $page->post_status = 'publish';
-        Functions\when('get_post')->justReturn($page);
-
-        $result = $this->controller()->vote($this->request());
-
-        $this->assertError($result, 'poll_not_found', 404);
-    }
-
-    #[Test]
-    public function vote_rejected_when_poll_not_published(): void
-    {
-        $draft = $this->validPoll();
-        $draft->post_status = 'draft';
-        Functions\when('get_post')->justReturn($draft);
+        $post = null;
+        if ($postType !== null) {
+            $post = $this->validPoll();
+            $post->post_type = $postType;
+            $post->post_status = $postStatus;
+        }
+        Functions\when('get_post')->justReturn($post);
 
         $result = $this->controller()->vote($this->request());
 
@@ -467,23 +482,25 @@ final class VoteControllerTest extends TestCase
         $this->assertError($result, 'invalid_option', 400);
     }
 
-    #[Test]
-    public function vote_rejected_when_hardening_filter_denies_it(): void
+    /**
+     * Non-true zw_poll_vote_allowed filter results.
+     *
+     * @return array<string, array{mixed}>
+     */
+    public static function deniedHardeningFilterCases(): array
     {
-        Functions\when('apply_filters')->alias(
-            static fn (string $hook, mixed $value, mixed ...$args): mixed => $hook === 'zw_poll_vote_allowed' ? false : $value
-        );
-
-        $result = $this->controller()->vote($this->request());
-
-        $this->assertError($result, 'vote_forbidden', 403);
+        return [
+            'false' => [false],
+            'truthy non-true value' => [1],
+        ];
     }
 
     #[Test]
-    public function vote_rejected_when_hardening_filter_returns_truthy_non_true_value(): void
+    #[DataProvider('deniedHardeningFilterCases')]
+    public function vote_rejected_when_hardening_filter_denies_it(mixed $allowed): void
     {
         Functions\when('apply_filters')->alias(
-            static fn (string $hook, mixed $value, mixed ...$args): mixed => $hook === 'zw_poll_vote_allowed' ? 1 : $value
+            static fn (string $hook, mixed $value, mixed ...$args): mixed => $hook === 'zw_poll_vote_allowed' ? $allowed : $value
         );
 
         $result = $this->controller()->vote($this->request());
@@ -520,14 +537,6 @@ final class VoteControllerTest extends TestCase
 
         $this->assertError($result, 'captcha_failed', 403);
         $this->assertSame('Please complete the challenge.', $result->get_error_message());
-    }
-
-    #[Test]
-    public function vote_rejected_when_already_voted(): void
-    {
-        $result = $this->controller(alreadyVoted: true)->vote($this->request());
-
-        $this->assertError($result, 'already_voted', 409);
     }
 
     #[Test]
@@ -624,24 +633,26 @@ final class VoteControllerTest extends TestCase
         $this->assertSame($cookieToken, $db->insertedToken);
     }
 
-    #[Test]
-    public function vote_ignores_unprefixed_cookie_tokens(): void
+    /**
+     * Stored cookie value and the poll's current vote epoch.
+     *
+     * @return array<string, array{string, int}>
+     */
+    public static function ignoredCookieTokenCases(): array
     {
-        $_COOKIE[VoteController::COOKIE_PREFIX . self::POLL_ID] = str_repeat('c', 32);
-        $bodyToken = str_repeat('b', 32);
-        $db = $this->capturingDb();
-        $req = $this->request();
-        $req->set_param('token', $bodyToken);
-
-        $this->controllerWith($db)->vote($req);
-
-        $this->assertSame($bodyToken, $db->insertedToken);
+        return [
+            'unprefixed cookie token' => [str_repeat('c', 32), 0],
+            'pre-0.13 cookie token without option id' => ['0:' . str_repeat('c', 32), 0],
+            'cookie token from a previous reset epoch' => ['0:' . str_repeat('c', 32) . ':optA', 1],
+        ];
     }
 
     #[Test]
-    public function vote_ignores_pre_0_13_cookie_tokens_without_option_id(): void
+    #[DataProvider('ignoredCookieTokenCases')]
+    public function vote_ignores_unusable_cookie_tokens(string $cookie, int $voteEpoch): void
     {
-        $_COOKIE[VoteController::COOKIE_PREFIX . self::POLL_ID] = '0:' . str_repeat('c', 32);
+        $_COOKIE[VoteController::COOKIE_PREFIX . self::POLL_ID] = $cookie;
+        $this->stubMeta('open', $this->options(), voteEpoch: $voteEpoch);
         $bodyToken = str_repeat('b', 32);
         $db = $this->capturingDb();
         $req = $this->request();
@@ -665,21 +676,6 @@ final class VoteControllerTest extends TestCase
         $this->controllerWith($db)->vote($req);
 
         $this->assertSame($cookieToken, $db->insertedToken);
-    }
-
-    #[Test]
-    public function vote_ignores_cookie_tokens_from_previous_reset_epochs(): void
-    {
-        $_COOKIE[VoteController::COOKIE_PREFIX . self::POLL_ID] = '0:' . str_repeat('c', 32) . ':optA';
-        $this->stubMeta('open', $this->options(), voteEpoch: 1);
-        $bodyToken = str_repeat('b', 32);
-        $db = $this->capturingDb();
-        $req = $this->request();
-        $req->set_param('token', $bodyToken);
-
-        $this->controllerWith($db)->vote($req);
-
-        $this->assertSame($bodyToken, $db->insertedToken);
     }
 
     #[Test]

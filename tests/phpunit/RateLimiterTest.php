@@ -8,6 +8,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use ZuidWest\Poll\Support\Settings;
 use ZuidWest\Poll\Vote\RateLimiter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -29,15 +30,6 @@ final class RateLimiterTest extends TestCase
     {
         Monkey\tearDown();
         parent::tearDown();
-    }
-
-    #[Test]
-    public function allows_when_counter_below_max(): void
-    {
-        Functions\when('get_transient')->justReturn(5);
-        Functions\when('set_transient')->justReturn(true);
-
-        $this->assertTrue((new RateLimiter())->allow(self::HASH, 42));
     }
 
     #[Test]
@@ -83,19 +75,24 @@ final class RateLimiterTest extends TestCase
         $this->assertSame([1, 1], $sets[self::pollKey(42)]);
     }
 
-    #[Test]
-    public function blocks_when_counter_at_max(): void
+    /**
+     * Stored counter values that exhaust the default bucket.
+     *
+     * @return array<string, array{int}>
+     */
+    public static function exhaustedCounterCases(): array
     {
-        Functions\when('get_transient')->justReturn(Settings::RATE_LIMIT_MAX_DEFAULT);
-        Functions\expect('set_transient')->never();
-
-        $this->assertFalse((new RateLimiter())->allow(self::HASH, 42));
+        return [
+            'counter at max' => [Settings::RATE_LIMIT_MAX_DEFAULT],
+            'counter above max' => [Settings::RATE_LIMIT_MAX_DEFAULT + 10],
+        ];
     }
 
     #[Test]
-    public function blocks_when_counter_above_max(): void
+    #[DataProvider('exhaustedCounterCases')]
+    public function blocks_when_counter_reaches_max(int $count): void
     {
-        Functions\when('get_transient')->justReturn(Settings::RATE_LIMIT_MAX_DEFAULT + 10);
+        Functions\when('get_transient')->justReturn($count);
         Functions\expect('set_transient')->never();
 
         $this->assertFalse((new RateLimiter())->allow(self::HASH, 42));
@@ -208,7 +205,6 @@ final class RateLimiterTest extends TestCase
 
         $this->assertContains(self::pollKey(42), $setKeys);
         $this->assertContains(self::pollKey(43), $setKeys);
-        $this->assertNotSame(self::pollKey(42), self::pollKey(43));
     }
 
     #[Test]
