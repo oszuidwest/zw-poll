@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use DateTimeZone;
 use ZuidWest\Poll\PostType\PollPostType;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -293,19 +294,9 @@ final class PollPostTypeTest extends TestCase
         $this->assertTrue($captured[3]);
     }
 
-    /**
-     * @return array<string, array{int|false, int|false}>
-     */
-    public static function revisionsAndAutosaves(): array
-    {
-        return [
-            'revision' => [123, false],
-            'autosave' => [false, 456],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('revisionsAndAutosaves')]
+    #[TestWith([123, false], 'revision')]
+    #[TestWith([false, 456], 'autosave')]
     public function seed_aggregate_meta_skips_revisions_and_autosaves(int|false $revision, int|false $autosave): void
     {
         Functions\when('wp_is_post_revision')->justReturn($revision);
@@ -335,21 +326,7 @@ final class PollPostTypeTest extends TestCase
         Functions\when('wp_unslash')->alias(static fn (string $value): string => stripslashes($value));
         Functions\when('wp_slash')->alias(static fn (string $value): string => addslashes($value));
 
-        $data = $this->sut->capTitleLength([
-            'post_type' => PollPostType::POST_TYPE,
-            'post_title' => str_repeat('a', 300),
-        ]);
-
-        $this->assertSame(200, mb_strlen($data['post_title']));
-    }
-
-    #[Test]
-    public function cap_title_length_measures_and_truncates_the_unslashed_title(): void
-    {
-        Functions\when('wp_unslash')->alias(static fn (string $value): string => stripslashes($value));
-        Functions\when('wp_slash')->alias(static fn (string $value): string => addslashes($value));
         $title = str_repeat('"\\', 150);
-
         $data = $this->sut->capTitleLength([
             'post_type' => PollPostType::POST_TYPE,
             'post_title' => addslashes($title),

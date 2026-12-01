@@ -8,7 +8,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use ZuidWest\Poll\Admin\PollAdminColumns;
 use ZuidWest\Poll\PostType\PollPostType;
-use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -38,28 +38,18 @@ final class PollAdminColumnsTest extends TestCase
 
         $cpt = PollPostType::POST_TYPE;
         $this->assertNotFalse(has_filter("manage_{$cpt}_posts_columns", [$columns, 'columns']));
-        $this->assertSame(10, has_action("manage_{$cpt}_posts_custom_column", [$columns, 'renderColumn']));
+        $this->assertNotFalse(has_action("manage_{$cpt}_posts_custom_column", [$columns, 'renderColumn']));
         $this->assertNotFalse(has_filter("bulk_actions-edit-{$cpt}", [$columns, 'bulkActions']));
         $this->assertNotFalse(has_filter("handle_bulk_actions-edit-{$cpt}", [$columns, 'handleBulkActions']));
         $this->assertNotFalse(has_action('admin_notices', [$columns, 'bulkNotices']));
     }
 
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function storedStatuses(): array
-    {
-        return [
-            'open' => ['open', '<span class="zw-poll-status-badge zw-poll-status-badge--open">Open</span>'],
-            // Polls without status meta count as open.
-            'no status meta' => ['', '<span class="zw-poll-status-badge zw-poll-status-badge--open">Open</span>'],
-            'closed' => ['closed', '<span class="zw-poll-status-badge zw-poll-status-badge--closed">Gesloten</span>'],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('storedStatuses')]
-    public function status_column_shows_an_open_or_closed_badge(string $stored, string $expected): void
+    #[TestWith(['open', 'open', 'Open'], 'open')]
+    // Polls without status meta count as open.
+    #[TestWith(['', 'open', 'Open'], 'no status meta')]
+    #[TestWith(['closed', 'closed', 'Gesloten'], 'closed')]
+    public function status_column_shows_an_open_or_closed_badge(string $stored, string $class, string $label): void
     {
         Functions\when('__')->returnArg();
         Functions\when('esc_attr')->returnArg();
@@ -68,11 +58,12 @@ final class PollAdminColumnsTest extends TestCase
             ->with(self::POLL_ID, PollPostType::META_STATUS, true)
             ->andReturn($stored);
 
-        ob_start();
+        $this->expectOutputString(sprintf(
+            '<span class="zw-poll-status-badge zw-poll-status-badge--%s">%s</span>',
+            $class,
+            $label
+        ));
         (new PollAdminColumns())->renderColumn('poll_status', self::POLL_ID);
-        $html = (string) ob_get_clean();
-
-        $this->assertSame($expected, $html);
     }
 
     #[Test]

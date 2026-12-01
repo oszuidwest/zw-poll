@@ -293,9 +293,7 @@ final class PollRendererTest extends TestCase
     /**
      * Render a poll that readers must not see while controlling editor permissions.
      *
-     * @param string $state    'incomplete' (published, question/options as given), 'missing' or 'unpublished'.
-     * @param string $question Poll question for incomplete polls.
-     * @param mixed  $options  Stored poll options for incomplete polls.
+     * @param mixed $options Stored poll options for incomplete polls.
      */
     private function renderUnrenderablePoll(string $state, bool $can_edit, string $question = '', mixed $options = []): string
     {

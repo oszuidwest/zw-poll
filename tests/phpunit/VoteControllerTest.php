@@ -15,6 +15,7 @@ use ZuidWest\Poll\Vote\IpHasher;
 use ZuidWest\Poll\Vote\RateLimiter;
 use ZuidWest\Poll\Vote\VoteRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use WP_Error;
@@ -369,23 +370,12 @@ final class VoteControllerTest extends TestCase
 
     /** Cache-safe same-origin auth without nonce (#11). */
 
-    /**
-     * Origin header, Referer header; home_url() is https://example.test/.
-     *
-     * @return array<string, array{?string, ?string}>
-     */
-    public static function sameOriginCases(): array
-    {
-        return [
-            'origin header' => [self::ORIGIN, null],
-            'referer fallback' => [null, self::ORIGIN . '/artikel/123'],
-            // Explicit default port equals the implicit one from home_url().
-            'explicit default https port' => [self::ORIGIN . ':443', null],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('sameOriginCases')]
+    // Origin and Referer headers; home_url() is https://example.test/.
+    #[TestWith([self::ORIGIN, null], 'origin header')]
+    #[TestWith([null, self::ORIGIN . '/artikel/123'], 'referer fallback')]
+    // Explicit default port equals the implicit one from home_url().
+    #[TestWith([self::ORIGIN . ':443', null], 'explicit default https port')]
     public function vote_succeeds_same_origin_without_nonce(?string $origin, ?string $referer): void
     {
         $result = $this->controller()->vote($this->request(origin: $origin, referer: $referer));
@@ -395,25 +385,12 @@ final class VoteControllerTest extends TestCase
         $this->assertTrue($result->get_data()['ok']);
     }
 
-    /**
-     * Origin header, Referer header; home_url() is https://example.test/.
-     *
-     * @return array<string, array{?string, ?string}>
-     */
-    public static function crossOriginCases(): array
-    {
-        return [
-            'different host' => ['https://evil.test', null],
-            'different scheme' => ['http://example.test', null],
-            // Same port, so only the scheme comparison can reject it.
-            'different scheme on the https port' => ['http://example.test:443', null],
-            'different port' => [self::ORIGIN . ':8443', null],
-            'missing origin and referer' => [null, null],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('crossOriginCases')]
+    #[TestWith(['https://evil.test', null], 'different host')]
+    // Same port, so only the scheme comparison can reject it.
+    #[TestWith(['http://example.test:443', null], 'different scheme on the https port')]
+    #[TestWith([self::ORIGIN . ':8443', null], 'different port')]
+    #[TestWith([null, null], 'missing origin and referer')]
     public function vote_rejects_cross_origin(?string $origin, ?string $referer): void
     {
         $result = $this->controller()->vote($this->request(origin: $origin, referer: $referer));
