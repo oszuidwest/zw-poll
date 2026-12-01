@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use ZuidWest\Poll\Admin\PollEditForm;
 use ZuidWest\Poll\PostType\PollPostType;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -64,33 +65,18 @@ final class PollEditFormTest extends TestCase
         ], $overrides);
     }
 
-    /**
-     * Each row fails exactly one save guard; every other guard passes.
-     *
-     * @return array<string, array{mixed, int|false|null, bool, int|false, int|false}>
-     */
-    public static function rejectedSaves(): array
-    {
-        // Columns: submitted nonce (null = field absent), wp_verify_nonce()
-        // result (null = must not be called), edit capability, revision, autosave.
-        return [
-            'request without the form nonce' => [null, null, true, false, false],
-            'non-string nonce' => [['nonce123'], null, true, false, false],
-            'invalid nonce' => ['nonce123', false, true, false, false],
-            'user without edit capability' => ['nonce123', 1, false, false, false],
-            'revision' => ['nonce123', 1, true, 123, false],
-            'autosave' => ['nonce123', 1, true, false, 456],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('rejectedSaves')]
+    // Each row fails exactly one save guard; every other guard passes.
+    // A null nonce means the field is absent; null verification means it must not be called.
+    #[TestWith(['nonce' => null, 'verified' => null, 'can_edit' => true, 'revision' => false, 'autosave' => false], 'request without the form nonce')]
+    #[TestWith(['nonce' => ['nonce123'], 'verified' => null, 'can_edit' => true, 'revision' => false, 'autosave' => false], 'non-string nonce')]
+    #[TestWith(['nonce' => 'nonce123', 'verified' => false, 'can_edit' => true, 'revision' => false, 'autosave' => false], 'invalid nonce')]
+    #[TestWith(['nonce' => 'nonce123', 'verified' => 1, 'can_edit' => false, 'revision' => false, 'autosave' => false], 'user without edit capability')]
+    #[TestWith(['nonce' => 'nonce123', 'verified' => 1, 'can_edit' => true, 'revision' => 123, 'autosave' => false], 'revision')]
+    #[TestWith(['nonce' => 'nonce123', 'verified' => 1, 'can_edit' => true, 'revision' => false, 'autosave' => 456], 'autosave')]
     public function save_ignores_rejected_requests(
-        mixed $nonce,
-        int|false|null $verified,
-        bool $can_edit,
-        int|false $revision,
-        int|false $autosave
+        mixed $nonce, int|false|null $verified, bool $can_edit,
+        int|false $revision, int|false $autosave
     ): void {
         $this->submitForm(['zw_poll_edit_form_nonce' => $nonce]);
         if ($nonce === null) {
@@ -387,30 +373,17 @@ final class PollEditFormTest extends TestCase
         return (string) ob_get_clean();
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function storedVisibilities(): array
-    {
-        return [
-            'total shown' => [PollPostType::TOTAL_VISIBILITY_SHOW],
-            'total hidden' => [PollPostType::TOTAL_VISIBILITY_HIDE],
-            'site default' => [PollPostType::TOTAL_VISIBILITY_DEFAULT],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('storedVisibilities')]
+    #[TestWith([PollPostType::TOTAL_VISIBILITY_SHOW], 'total shown')]
+    #[TestWith([PollPostType::TOTAL_VISIBILITY_HIDE], 'total hidden')]
+    #[TestWith([PollPostType::TOTAL_VISIBILITY_DEFAULT], 'site default')]
     public function display_box_checks_only_the_stored_visibility_radio(string $visibility): void
     {
         $html = $this->renderDisplayBox($visibility);
 
         $this->assertSame(3, substr_count($html, 'name="zw_poll_total_visibility"'));
         $this->assertSame(1, substr_count($html, 'checked="checked"'));
-        $this->assertMatchesRegularExpression(
-            '/value="' . preg_quote($visibility, '/') . '"\s*checked="checked"/',
-            $html
-        );
+        $this->assertMatchesRegularExpression('/value="' . preg_quote($visibility, '/') . '"\s*checked="checked"/', $html);
     }
 
     #[Test]
@@ -642,14 +615,9 @@ final class PollEditFormTest extends TestCase
     #[Test]
     public function other_admin_screens_show_no_notice(): void
     {
-        // An incomplete published poll would warn on its edit screen, so only
-        // the screen check keeps these empty.
-        $this->assertSame('', $this->renderNotice((object) ['id' => 'post'], $this->pollPost('publish')));
-        // The poll list table must not warn either; only the editor does.
-        $this->assertSame('', $this->renderNotice(
-            (object) ['id' => 'edit-' . PollPostType::POST_TYPE],
-            $this->pollPost('publish')
-        ));
-        $this->assertSame('', $this->renderNotice(null, $this->pollPost('publish')));
+        // An incomplete published poll warns only on its edit screen, not other screens or the poll list.
+        foreach ([(object) ['id' => 'post'], (object) ['id' => 'edit-' . PollPostType::POST_TYPE], null] as $screen) {
+            $this->assertSame('', $this->renderNotice($screen, $this->pollPost('publish')));
+        }
     }
 }

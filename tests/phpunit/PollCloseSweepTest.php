@@ -178,15 +178,12 @@ final class PollCloseSweepTest extends TestCase
     #[Test]
     public function status_listener_ignores_other_post_types_and_meta_keys(): void
     {
-        Functions\when('get_post_type')->alias(
-            static fn (int $post_id): string => $post_id === 43 ? PollPostType::POST_TYPE : 'post'
-        );
+        Functions\when('get_post_type')->alias(static fn (int $id): string => $id === 43 ? PollPostType::POST_TYPE : 'post');
         Functions\when('get_post_meta')->justReturn('');
         Functions\expect('delete_post_meta')->never();
         Actions\expectDone('zw_poll_closed')->never();
 
         $this->sut->onStatusMeta(7, 42, PollPostType::META_STATUS, 'closed');
-        // A poll's unrelated meta key must not count as a status change.
         $this->sut->onStatusMeta(8, 43, '_other_meta', 'closed');
 
         $this->addToAssertionCount(1);
