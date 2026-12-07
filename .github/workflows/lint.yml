@@ -77,7 +77,8 @@ jobs:
         with:
           php-version: '8.4'
           coverage: none
-          tools: wp-cli
+          # make-pot output differs per WP-CLI version; keep in step with wp-ci.yml.
+          tools: wp-cli:3.0.1
 
       - name: Verify POT is up-to-date
         run: scripts/pot.sh --check

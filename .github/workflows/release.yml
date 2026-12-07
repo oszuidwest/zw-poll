@@ -147,7 +147,8 @@ jobs:
         with:
           php-version: '8.4'
           coverage: none
-          tools: composer:v2, wp-cli
+          # make-pot output differs per WP-CLI version; keep in step with wp-ci.yml.
+          tools: composer:v2, wp-cli:3.0.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
