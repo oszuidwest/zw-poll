@@ -101,7 +101,7 @@ test.describe( 'Picker keyboard and iframe compatibility', () => {
 		expect( errors ).toEqual( [] );
 	} );
 
-	test( 'Classic block inserts and previews a poll in the WordPress 7.1 iframe', async ( {
+	test( 'Classic block inserts and previews a poll in the WordPress 7.2 iframe', async ( {
 		page,
 	} ) => {
 		const errors = captureErrors( page );

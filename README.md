@@ -8,7 +8,7 @@ compatibility, and made interactive with the WordPress Interactivity API.
 
 | Component | Version |
 |---|---|
-| WordPress | 7.1+ |
+| WordPress | 7.2+ |
 | PHP | 8.4+ |
 | Node.js | 20+ locally, 24 in CI |
 
@@ -186,7 +186,7 @@ npm run test:e2e
 ```
 
 CI also runs WordPress Plugin Check, verifies the translation template, and runs
-Playwright against the latest WordPress release.
+Playwright against WordPress 7.2.
 
 ## Architecture
 
