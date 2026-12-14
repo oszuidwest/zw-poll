@@ -10,8 +10,8 @@ use Brain\Monkey\Functions;
 use ZuidWest\Poll\Admin\UsageTracker;
 use ZuidWest\Poll\Cron\PollCloseSweep;
 use ZuidWest\Poll\PostType\PollPostType;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class PollCloseSweepTest extends TestCase
@@ -144,20 +144,10 @@ final class PollCloseSweepTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    /**
-     * @return array<string, array{int|string, bool}>
-     */
-    public static function deadlinesOnReopen(): array
-    {
-        return [
-            'expired deadline is cleared' => [self::NOW, true],
-            'future deadline is kept' => [self::NOW + 60, false],
-            'no deadline writes nothing' => ['', false],
-        ];
-    }
-
     #[Test]
-    #[DataProvider('deadlinesOnReopen')]
+    #[TestWith([self::NOW, true], 'expired deadline is cleared')]
+    #[TestWith([self::NOW + 60, false], 'future deadline is kept')]
+    #[TestWith(['', false], 'no deadline writes nothing')]
     public function opening_handles_the_stored_deadline(int|string $stored, bool $deleted): void
     {
         Functions\when('get_post_type')->justReturn(PollPostType::POST_TYPE);

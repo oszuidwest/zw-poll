@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-07T22:19:19+00:00\n"
+"POT-Creation-Date: 2026-12-14T20:56:37+00:00\n"
 "Project-Id-Version: ZuidWest Poll 0.5.0\n"
 "Report-Msgid-Bugs-To: https://github.com/oszuidwest/zw-poll/issues\n"
 "X-Domain: zw-poll\n"
@@ -234,7 +234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/Admin/PollEditForm.php:43
-#: src/Admin/PollEditForm.php:141
+#: src/Admin/PollEditForm.php:135
 msgid "Antwoorden"
 msgstr ""
 
@@ -257,54 +257,54 @@ msgstr ""
 msgid "Deze poll is onvolledig en wordt niet aan lezers getoond. Geef de poll een vraag als titel en voeg minstens %d antwoorden toe."
 msgstr ""
 
-#: src/Admin/PollEditForm.php:113
+#: src/Admin/PollEditForm.php:110
 msgid "Afbeeldingen worden pas getoond als alle antwoorden een geldige afbeelding hebben."
 msgstr ""
 
-#: src/Admin/PollEditForm.php:148
+#: src/Admin/PollEditForm.php:142
 msgid "Antwoord toevoegen"
 msgstr ""
 
 #. translators: 1: minimum number of answers, 2: maximum number of answers, 3: maximum answer length.
-#: src/Admin/PollEditForm.php:154
+#: src/Admin/PollEditForm.php:148
 #, php-format
 msgid "Min. %1$d antwoorden, max. %2$d antwoorden, max. %3$d tekens per antwoord."
 msgstr ""
 
-#: src/Admin/PollEditForm.php:184
+#: src/Admin/PollEditForm.php:178
 msgid "Totaal aantal stemmen"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:215
+#: src/Admin/PollEditForm.php:209
 msgid "Einddatum"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:226
+#: src/Admin/PollEditForm.php:220
 msgid "Datum en tijd gebruiken de tijdzone van deze site."
 msgstr ""
 
-#: src/Admin/PollEditForm.php:229
+#: src/Admin/PollEditForm.php:223
 msgid "Deze datum is al verstreken. De poll sluit bij de eerstvolgende controle."
 msgstr ""
 
-#: src/Admin/PollEditForm.php:292
+#: src/Admin/PollEditForm.php:286
 msgid "Site-instelling volgen"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:293
+#: src/Admin/PollEditForm.php:287
 msgid "Altijd verbergen"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:294
+#: src/Admin/PollEditForm.php:288
 msgid "Altijd tonen"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:306
+#: src/Admin/PollEditForm.php:300
 msgid "Standaard wordt het aantal stemmen altijd getoond, omdat de drempel op 0 staat."
 msgstr ""
 
 #. translators: %s: configured minimum vote count.
-#: src/Admin/PollEditForm.php:311
+#: src/Admin/PollEditForm.php:305
 #, php-format
 msgid "Standaard wordt het aantal stemmen getoond zodra er %s stem is."
 msgid_plural "Standaard wordt het aantal stemmen getoond zodra er %s of meer stemmen zijn."
@@ -312,30 +312,30 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: answer number.
-#: src/Admin/PollEditForm.php:357
+#: src/Admin/PollEditForm.php:351
 #: src/Admin/admin.js:192
 #, js-format,php-format
 msgid "Antwoord %d"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:382
+#: src/Admin/PollEditForm.php:376
 msgid "Omhoog"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:383
+#: src/Admin/PollEditForm.php:377
 msgid "Omlaag"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:384
+#: src/Admin/PollEditForm.php:378
 msgid "Antwoord verwijderen"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:405
+#: src/Admin/PollEditForm.php:399
 #: src/Admin/admin.js:236
 msgid "Afbeelding kiezen"
 msgstr ""
 
-#: src/Admin/PollEditForm.php:412
+#: src/Admin/PollEditForm.php:406
 msgid "Afbeelding verwijderen"
 msgstr ""
 
