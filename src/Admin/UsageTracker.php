@@ -32,8 +32,8 @@ final class UsageTracker
     /**
      * Updates poll usage when a content post is saved.
      *
-     * @param int     $post_id Saved post ID.
-     * @param WP_Post $post    Saved post object.
+     * @param positive-int $post_id Saved post ID.
+     * @param WP_Post      $post    Saved post object.
      */
     public function trackOnSave(int $post_id, WP_Post $post): void
     {
@@ -71,8 +71,8 @@ final class UsageTracker
     /**
      * Removes usage links when a content post is deleted.
      *
-     * @param int     $post_id Deleted post ID.
-     * @param WP_Post $post    Deleted post object.
+     * @param positive-int $post_id Deleted post ID.
+     * @param WP_Post      $post    Deleted post object.
      */
     public function untrackOnDelete(int $post_id, WP_Post $post): void
     {
@@ -85,7 +85,7 @@ final class UsageTracker
     /**
      * Removes one content post from all tracked poll usage lists.
      *
-     * @param int $post_id Content post ID.
+     * @param positive-int $post_id Content post ID.
      */
     private function removePostFromAllPolls(int $post_id): void
     {
