@@ -234,7 +234,7 @@ final class PollEditForm
     /**
      * Persists the classic form fields.
      *
-     * @param int $post_id Poll post ID.
+     * @param positive-int $post_id Poll post ID.
      */
     public function save(int $post_id): void
     {

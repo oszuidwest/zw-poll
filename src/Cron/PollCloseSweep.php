@@ -115,10 +115,10 @@ final class PollCloseSweep
     /**
      * Publishes close events and removes expired deadlines on reopen.
      *
-     * @param int    $meta_id  Meta row ID.
-     * @param int    $poll_id  Post ID.
-     * @param string $meta_key Meta key.
-     * @param mixed  $value    New value.
+     * @param int          $meta_id  Meta row ID.
+     * @param positive-int $poll_id Post ID.
+     * @param string       $meta_key Meta key.
+     * @param mixed        $value    New value.
      */
     public function onStatusMeta(int $meta_id, int $poll_id, string $meta_key, mixed $value): void
     {
