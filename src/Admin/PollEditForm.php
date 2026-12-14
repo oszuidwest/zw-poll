@@ -104,10 +104,7 @@ final class PollEditForm
                     PollPostType::MIN_OPTIONS
                 ))
             );
-            return;
-        }
-
-        if (array_filter(array_column($options, 'imageId')) !== [] && !PollPostType::hasCompleteImages($options)) {
+        } elseif (array_filter(array_column($options, 'imageId')) !== [] && !PollPostType::hasCompleteImages($options)) {
             printf(
                 '<div class="notice notice-warning"><p>%s</p></div>',
                 esc_html__('Afbeeldingen worden pas getoond als alle antwoorden een geldige afbeelding hebben.', 'zw-poll')
@@ -122,10 +119,7 @@ final class PollEditForm
      */
     public function renderOptions(WP_Post $post): void
     {
-        $options = PollPostType::options($post->ID);
-        while (count($options) < PollPostType::MIN_OPTIONS) {
-            $options[] = self::EMPTY_ROW;
-        }
+        $options = array_pad(PollPostType::options($post->ID), PollPostType::MIN_OPTIONS, self::EMPTY_ROW);
 
         _prime_post_caches(array_filter(array_column($options, 'imageId')), false);
 

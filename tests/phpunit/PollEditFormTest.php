@@ -126,19 +126,13 @@ final class PollEditFormTest extends TestCase
 
         // Existing option UUIDs must survive the round-trip: votes are keyed
         // by option ID, so a regenerated ID would orphan cast votes.
-        $this->assertSame(
-            [self::POLL_ID, [
+        $this->assertSame([
+            PollPostType::META_OPTIONS => [self::POLL_ID, [
                 ['id' => 'uuid-1', 'label' => 'Ja', 'imageId' => 0],
                 ['id' => '', 'label' => 'Nee', 'imageId' => 0],
             ]],
-            $writes[PollPostType::META_OPTIONS]
-        );
-        $this->assertSame([self::POLL_ID, PollPostType::TOTAL_VISIBILITY_SHOW], $writes[PollPostType::META_TOTAL_VISIBILITY]);
-        // The question is the post title and is saved by core, not here.
-        $this->assertSame(
-            [PollPostType::META_OPTIONS, PollPostType::META_TOTAL_VISIBILITY],
-            array_keys($writes)
-        );
+            PollPostType::META_TOTAL_VISIBILITY => [self::POLL_ID, PollPostType::TOTAL_VISIBILITY_SHOW],
+        ], $writes);
     }
 
     /**

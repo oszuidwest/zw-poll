@@ -8,6 +8,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use WP_Post;
 use ZuidWest\Poll\Admin\UsageTracker;
@@ -144,33 +145,9 @@ final class UsageTrackerTest extends TestCase
     }
 
     #[Test]
-    public function track_on_save_removes_usage_when_the_shortcode_disappears(): void
-    {
-        $this->stubSave();
-        Functions\when('get_post_meta')->alias(
-            static fn (int $id, string $key): mixed => match (true) {
-                $id === 100 && $key === UsageTracker::REFERENCED_META => [7],
-                $id === 7 && $key === UsageTracker::USAGE_META => [100, 200],
-                default => '',
-            }
-        );
-        $deleted = new \ArrayObject();
-        Functions\when('delete_post_meta')->alias(
-            static function (int $id, string $key) use ($deleted): bool {
-                $deleted[] = [$id, $key];
-                return true;
-            }
-        );
-        $writes = $this->captureUpdates();
-
-        (new UsageTracker())->trackOnSave(100, $this->post(100, 'post', 'publish', 'geen poll meer'));
-
-        $this->assertContains([7, UsageTracker::USAGE_META, [200]], $writes);
-        $this->assertContains([100, UsageTracker::REFERENCED_META], $deleted->getArrayCopy());
-    }
-
-    #[Test]
-    public function track_on_save_untracks_a_trashed_post_from_its_polls(): void
+    #[TestWith(['publish', 'geen poll meer'], 'shortcode removed')]
+    #[TestWith(['trash', '[zw_poll id="7"]'], 'post trashed with shortcode intact')]
+    public function track_on_save_clears_obsolete_references(string $status, string $content): void
     {
         Functions\when('wp_is_post_revision')->justReturn(false);
         Functions\when('wp_is_post_autosave')->justReturn(false);
@@ -181,10 +158,10 @@ final class UsageTrackerTest extends TestCase
                 default => '',
             }
         );
-        Functions\when('delete_post_meta')->justReturn(true);
+        Functions\expect('delete_post_meta')->once()->withArgs(static fn (mixed ...$args): bool => $args === [100, UsageTracker::REFERENCED_META])->andReturn(true);
         $writes = $this->captureUpdates();
 
-        (new UsageTracker())->trackOnSave(100, $this->post(100, 'post', 'trash', '[zw_poll id="7"]'));
+        (new UsageTracker())->trackOnSave(100, $this->post(100, 'post', $status, $content));
 
         $this->assertContains([7, UsageTracker::USAGE_META, [200]], $writes);
     }

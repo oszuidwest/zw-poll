@@ -37,28 +37,21 @@ final class UsageTracker
      */
     public function trackOnSave(int $post_id, WP_Post $post): void
     {
-        if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
-            return;
-        }
-        if ($post->post_type === PollPostType::POST_TYPE) {
-            return;
-        }
-        if ($post->post_status === 'trash') {
-            $this->removePostFromAllPolls($post_id);
+        if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id) || $post->post_type === PollPostType::POST_TYPE) {
             return;
         }
 
-        $current = array_values(array_filter(
+        $current = $post->post_status === 'trash' ? [] : array_values(array_filter(
             self::extractPollIds($post->post_content),
             static fn (int $poll_id): bool => get_post_type($poll_id) === PollPostType::POST_TYPE
         ));
         $previous = self::idList($post_id, self::REFERENCED_META);
 
         foreach (array_diff($current, $previous) as $poll_id) {
-            self::appendUsage((int) $poll_id, $post_id);
+            update_post_meta($poll_id, self::USAGE_META, array_values(array_unique([...self::getUsage($poll_id), $post_id])));
         }
         foreach (array_diff($previous, $current) as $poll_id) {
-            self::removeUsage((int) $poll_id, $post_id);
+            self::removeUsage($poll_id, $post_id);
         }
 
         if (count($current) > 0) {
@@ -79,16 +72,6 @@ final class UsageTracker
         if ($post->post_type === PollPostType::POST_TYPE) {
             return;
         }
-        $this->removePostFromAllPolls($post_id);
-    }
-
-    /**
-     * Removes one content post from all tracked poll usage lists.
-     *
-     * @param positive-int $post_id Content post ID.
-     */
-    private function removePostFromAllPolls(int $post_id): void
-    {
         foreach (self::idList($post_id, self::REFERENCED_META) as $poll_id) {
             self::removeUsage($poll_id, $post_id);
         }
@@ -107,7 +90,7 @@ final class UsageTracker
     }
 
     /**
-     * Reads a stored meta value as a filtered list of positive post IDs.
+     * Reads a stored meta value as a list of nonzero integers.
      *
      * @param int    $post_id  Post ID owning the meta.
      * @param string $meta_key Meta key holding the ID list.
@@ -122,19 +105,6 @@ final class UsageTracker
     }
 
     /**
-     * Appends one content post to a poll's usage list.
-     *
-     * @param int $poll_id Poll post ID.
-     * @param int $post_id Content post ID.
-     */
-    private static function appendUsage(int $poll_id, int $post_id): void
-    {
-        $usage = self::getUsage($poll_id);
-        $usage[] = $post_id;
-        update_post_meta($poll_id, self::USAGE_META, array_values(array_unique($usage)));
-    }
-
-    /**
      * Removes one content post from a poll's usage list.
      *
      * @param int $poll_id Poll post ID.
@@ -142,11 +112,7 @@ final class UsageTracker
      */
     private static function removeUsage(int $poll_id, int $post_id): void
     {
-        $usage = array_values(array_filter(
-            self::getUsage($poll_id),
-            static fn (int $id): bool => $id !== $post_id
-        ));
-        update_post_meta($poll_id, self::USAGE_META, $usage);
+        update_post_meta($poll_id, self::USAGE_META, array_values(array_diff(self::getUsage($poll_id), [$post_id])));
     }
 
     /**
