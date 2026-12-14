@@ -74,7 +74,7 @@ final class PollAbilities
                 'post_status' => ['type' => 'string'],
                 'closes_at' => ['type' => 'integer', 'minimum' => 0],
             ])],
-            [$this, 'listPolls'], [$this, 'canManage'], true, false, true
+            [$this, 'listPolls'], null, true, false, true
         );
         $this->add('get-results', __('Uitslag opvragen', 'zw-poll'),
             __('Leest de uitslag van een poll zonder gegevens te wijzigen.', 'zw-poll'),
@@ -99,7 +99,7 @@ final class PollAbilities
         $this->add('close-expired', __('Verlopen polls sluiten', 'zw-poll'),
             __('Sluit verlopen gepubliceerde polls die je mag bewerken.', 'zw-poll'),
             self::objectSchema([]), self::objectSchema(['closed' => ['type' => 'integer', 'minimum' => 0]]),
-            [$this, 'closeExpired'], [$this, 'canManage'], false, false, true
+            [$this, 'closeExpired'], null, false, false, true
         );
     }
 
@@ -132,7 +132,7 @@ final class PollAbilities
      * @param array<string, mixed>                                                                      $input       Input schema.
      * @param array<string, mixed>                                                                      $output      Output schema.
      * @param callable                                                                                  $execute     Execution adapter.
-     * @param callable                                                                                  $permission  Authorization callback.
+     * @param callable|null                                                                             $permission  Target check on top of manage_zw_polls, if any.
      * @param bool                                                                                      $readonly    Whether the operation is read-only.
      * @param bool                                                                                      $destructive Whether data is irreversibly removed.
      * @param bool                                                                                      $idempotent  Whether repeating the call has no additional effects.
@@ -144,7 +144,7 @@ final class PollAbilities
         array $input,
         array $output,
         callable $execute,
-        callable $permission,
+        ?callable $permission,
         bool $readonly,
         bool $destructive,
         bool $idempotent,
@@ -156,6 +156,7 @@ final class PollAbilities
             'input_schema' => $input,
             'output_schema' => $output,
             'execute_callback' => $execute,
+            'required_capabilities' => ['manage_zw_polls'],
             'permission_callback' => $permission,
             // These operations are intended for authenticated REST and automation clients.
             // Public exposure never bypasses the permission callback.
@@ -166,22 +167,13 @@ final class PollAbilities
         ]);
     }
 
-    /** Checks the global maintenance capability. */
-    public function canManage(): bool
-    {
-        return current_user_can('manage_zw_polls');
-    }
-
     /**
-     * Authorizes the target as well as the operation.
+     * Authorizes the target; core checks manage_zw_polls first.
      *
      * @param array{id: int} $input Validated input.
      */
     public function canEditPoll(array $input): bool|WP_Error
     {
-        if (!$this->canManage()) {
-            return false;
-        }
         $poll = get_post($input['id']);
         if (!$poll instanceof WP_Post || $poll->post_type !== PollPostType::POST_TYPE) {
             return new WP_Error('poll_not_found', __('Poll bestaat niet.', 'zw-poll'), ['status' => 404]);
@@ -235,7 +227,7 @@ final class PollAbilities
      */
     public function getResults(array $input): array|WP_Error
     {
-        $id = (int) $input['id'];
+        $id = $input['id'];
         return $this->results($id, $this->cache->read($id));
     }
 
@@ -247,7 +239,7 @@ final class PollAbilities
      */
     public function setStatus(array $input): array|WP_Error
     {
-        $id = (int) $input['id'];
+        $id = $input['id'];
         if (PollPostType::status($id) !== $input['status']
             && update_post_meta($id, PollPostType::META_STATUS, $input['status']) === false
         ) {
@@ -264,7 +256,7 @@ final class PollAbilities
      */
     public function rebuild(array $input): array|WP_Error
     {
-        $id = (int) $input['id'];
+        $id = $input['id'];
         return $this->results($id, $this->cache->rebuild($id));
     }
 
@@ -276,7 +268,7 @@ final class PollAbilities
      */
     public function resetVotes(array $input): array|WP_Error
     {
-        $id = (int) $input['id'];
+        $id = $input['id'];
         $result = $this->resetter->reset($id);
         if ($result instanceof WP_Error) {
             return $result;
