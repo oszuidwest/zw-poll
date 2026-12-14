@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-14T20:56:37+00:00\n"
+"POT-Creation-Date: 2026-12-14T23:54:08+00:00\n"
 "Project-Id-Version: ZuidWest Poll 0.5.0\n"
 "Report-Msgid-Bugs-To: https://github.com/oszuidwest/zw-poll/issues\n"
 "X-Domain: zw-poll\n"
@@ -92,16 +92,16 @@ msgstr ""
 msgid "Sluit verlopen gepubliceerde polls die je mag bewerken."
 msgstr ""
 
-#: src/Abilities/PollAbilities.php:187
+#: src/Abilities/PollAbilities.php:179
 #: src/Rest/VoteController.php:125
 msgid "Poll bestaat niet."
 msgstr ""
 
-#: src/Abilities/PollAbilities.php:254
+#: src/Abilities/PollAbilities.php:246
 msgid "Pollstatus kon niet worden opgeslagen."
 msgstr ""
 
-#: src/Abilities/PollAbilities.php:307
+#: src/Abilities/PollAbilities.php:299
 #: src/Cli/Commands.php:75
 msgid "Stemmen konden niet worden geteld."
 msgstr ""
