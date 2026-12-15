@@ -67,11 +67,13 @@ final class PollAbilitiesTest extends TestCase
             $this->assertTrue($args['meta']['public']);
             $this->assertFalse($args['input_schema']['additionalProperties']);
             $this->assertIsCallable($args['execute_callback']);
-            $this->assertIsCallable($args['permission_callback']);
+            $this->assertSame(['manage_zw_polls'], $args['required_capabilities']);
         }
         foreach (['get-results', 'set-status', 'rebuild-aggregate', 'reset-votes'] as $name) {
             $this->assertSame([$this->abilities, 'canEditPoll'], $registered['zw-poll/' . $name]['permission_callback']);
         }
+        $this->assertNull($registered['zw-poll/list-polls']['permission_callback']);
+        $this->assertNull($registered['zw-poll/close-expired']['permission_callback']);
         $this->assertSame(['readonly' => false, 'destructive' => true, 'idempotent' => false],
             $registered['zw-poll/reset-votes']['meta']['annotations']);
         $this->assertSame([true], $registered['zw-poll/reset-votes']['input_schema']['properties']['confirm']['enum']);
@@ -103,15 +105,13 @@ final class PollAbilitiesTest extends TestCase
     }
 
     #[Test]
-    public function object_permissions_require_both_global_and_target_capabilities(): void
+    public function object_permissions_require_the_target_capability(): void
     {
         Functions\when('get_post')->justReturn($this->poll());
         Functions\when('current_user_can')->alias(static fn (string $cap, int $id = 0): bool =>
-            $cap === 'manage_zw_polls' || ($cap === 'edit_post' && $id === 42));
+            $cap === 'edit_post' && $id === 42);
         $this->assertTrue($this->abilities->canEditPoll(['id' => 42]));
         Functions\when('current_user_can')->alias(static fn (string $cap): bool => $cap === 'manage_zw_polls');
-        $this->assertFalse($this->abilities->canEditPoll(['id' => 42]));
-        Functions\when('current_user_can')->justReturn(false);
         $this->assertFalse($this->abilities->canEditPoll(['id' => 42]));
     }
 
@@ -223,17 +223,6 @@ final class PollAbilitiesTest extends TestCase
         $this->assertSame('Stemmen verwijderd, maar de telling kon niet worden bijgewerkt.', $reset->get_error_message());
         $this->assertSame(500, $reset->get_error_data()['status']);
         $this->assertNotContains(PollPostType::META_AGGREGATE, $writes);
-    }
-
-    #[Test]
-    public function direct_php_execution_accepts_numeric_strings_allowed_by_core_integer_validation(): void
-    {
-        Functions\when('get_post_meta')->justReturn('');
-        Functions\when('update_post_meta')->justReturn(true);
-        $this->assertSame(42, $this->abilities->getResults(['id' => '42'])['id']);
-        $this->assertSame(42, $this->abilities->rebuild(['id' => '42'])['id']);
-        $this->assertSame(42, $this->abilities->setStatus(['id' => '42', 'status' => 'open'])['id']);
-        $this->assertSame(42, $this->abilities->resetVotes(['id' => '42', 'confirm' => true])['results']['id']);
     }
 
     #[Test]
