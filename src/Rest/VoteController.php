@@ -27,7 +27,7 @@ use WP_REST_Server;
  */
 final class VoteController
 {
-    public const NAMESPACE = 'zw-poll/v1';
+    public const REST_NAMESPACE = 'zw-poll/v1';
     public const COOKIE_PREFIX = 'zwpoll_voted_';
     private const COOKIE_LIFETIME = YEAR_IN_SECONDS;
 
@@ -55,7 +55,7 @@ final class VoteController
     /** Registers public vote routes. */
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, '/vote', [
+        register_rest_route(self::REST_NAMESPACE, '/vote', [
             'methods' => WP_REST_Server::CREATABLE,
             'callback' => [$this, 'vote'],
             'permission_callback' => '__return_true',
@@ -84,7 +84,7 @@ final class VoteController
     /** Returns the public vote endpoint URL. */
     public static function voteUrl(): string
     {
-        return rest_url(self::NAMESPACE . '/vote/');
+        return rest_url(self::REST_NAMESPACE . '/vote/');
     }
 
     /**

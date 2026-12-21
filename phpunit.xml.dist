@@ -6,6 +6,8 @@
     colors="true"
     cacheDirectory=".phpunit.cache"
     displayDetailsOnTestsThatTriggerWarnings="true"
+    failOnDirectDeprecation="true"
+    failOnSelfDeprecation="true"
     failOnWarning="true"
     failOnRisky="true"
     beStrictAboutOutputDuringTests="true"
